@@ -27,6 +27,25 @@ El servidor de desarrollo queda en http://localhost:5173.
 > `.env` está en `.gitignore` y nunca debe subirse al repositorio. Conviene
 > restringir la clave por referrer HTTP desde la consola de Google Cloud.
 
+### Hay que borrar la base local una vez
+
+Las categorías por defecto pasaron a tener **ids fijos** en el código, para que
+sean idénticas en todos los dispositivos cuando exista sincronización. La
+semilla se aplica desde el evento `populate` de Dexie, que solo corre al crear
+la base: una base ya existente conserva las categorías con los ids aleatorios
+anteriores.
+
+Si abriste la app antes de ese cambio, borra la base una vez desde la consola
+del navegador y recarga:
+
+```js
+indexedDB.deleteDatabase('sinimaps')
+```
+
+Al recargar, las categorías se vuelven a sembrar con los ids constantes. Es un
+paso puntual: no hay migración de esquema porque todavía no hay datos reales
+que preservar.
+
 ## Scripts
 
 | Script                 | Qué hace                                        |
