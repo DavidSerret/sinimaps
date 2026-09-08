@@ -43,7 +43,7 @@ export function MapView({ mapId }: MapViewProps) {
   }, [])
 
   return (
-    <div className="h-dvh w-full">
+    <div className="size-full">
       <Map
         mapId={mapId}
         defaultCenter={initialViewport.center}

@@ -3,8 +3,9 @@ import { APIProvider } from '@vis.gl/react-google-maps'
 import { MapView } from './map/MapView'
 import { MissingConfigScreen } from './map/MissingConfigScreen'
 import { readMapConfig } from './map/config'
+import { AddSpotFlow } from './spots/AddSpotFlow'
 
-/** Se carga ya `places`: el buscador de lugares llega en el paso siguiente. */
+/** `places` alimenta el buscador del alta de spots. */
 const GOOGLE_MAPS_LIBRARIES = ['places']
 
 export default function App() {
@@ -16,7 +17,10 @@ export default function App() {
 
   return (
     <APIProvider apiKey={result.config.apiKey} libraries={GOOGLE_MAPS_LIBRARIES}>
-      <MapView mapId={result.config.mapId} />
+      <div className="relative h-dvh w-full overflow-hidden">
+        <MapView mapId={result.config.mapId} />
+        <AddSpotFlow />
+      </div>
     </APIProvider>
   )
 }
