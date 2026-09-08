@@ -1,13 +1,17 @@
 /**
  * Alta de un spot: boton flotante -> buscar en Places -> formulario -> guardar.
  *
- * Aqui vive el ciclo de vida del session token de Places. Una sesion agrupa
- * todas las pulsaciones de una busqueda con el `fetchFields` final y Google la
- * factura como una sola. Se crea al abrir el panel y se descarta al resolver un
- * sitio o al cancelar: una sesion consumida no se reutiliza.
+ * El ciclo de vida del session token de Places va atado al montaje del panel.
+ * Una sesion agrupa todas las pulsaciones de una busqueda con el `fetchFields`
+ * final y Google la factura como una sola. Abrir el panel crea la sesion;
+ * cerrarlo la desmonta y la tira. Asi no hace falta sincronizar nada a mano ni
+ * arriesgarse a reutilizar un token ya consumido.
+ *
+ * El estado de apertura lo controla App porque el estado vacio de la lista
+ * tambien tiene que poder abrirlo.
  */
 import { LoaderCircle, Plus, X } from 'lucide-react'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 
 import { createSpot } from '../db/repositories/spots'
 import type { PlaceSuggestion, PlacesSearchSession, ResolvedPlace } from '../places/client'
@@ -17,65 +21,46 @@ import { PlaceSearchStep } from './PlaceSearchStep'
 import type { SpotFormValues } from './SpotFormStep'
 import { SpotFormStep } from './SpotFormStep'
 
-type Stage =
-  | { kind: 'closed' }
-  | { kind: 'search' }
-  | { kind: 'resolving' }
-  | { kind: 'form'; place: ResolvedPlace }
+type Stage = { kind: 'search' } | { kind: 'resolving' } | { kind: 'form'; place: ResolvedPlace }
 
-export function AddSpotFlow() {
-  const makeSession = useSearchSessionFactory()
-  const sessionRef = useRef<PlacesSearchSession | null>(null)
+interface AddSpotPanelProps {
+  makeSession: () => PlacesSearchSession
+  onClose: () => void
+}
 
-  const [stage, setStage] = useState<Stage>({ kind: 'closed' })
+function AddSpotPanel({ makeSession, onClose }: AddSpotPanelProps) {
+  // Una sesion por montaje del panel, creada una sola vez.
+  const [session] = useState<PlacesSearchSession>(makeSession)
+
+  const [stage, setStage] = useState<Stage>({ kind: 'search' })
   const [error, setError] = useState<string | null>(null)
 
-  const close = useCallback(() => {
-    // Cancelar en cualquier punto no deja nada a medias: se tira la sesion y
-    // todo el estado local vuelve a cero.
-    sessionRef.current = null
-    setError(null)
-    setStage({ kind: 'closed' })
-  }, [])
+  const suggest = useCallback(
+    async (input: string): Promise<PlaceSuggestion[]> => session.suggest(input),
+    [session],
+  )
 
-  const open = useCallback(() => {
-    if (makeSession === null) {
-      return
-    }
-    sessionRef.current = makeSession()
-    setError(null)
-    setStage({ kind: 'search' })
-  }, [makeSession])
+  const handleSelect = useCallback(
+    (placeId: string) => {
+      setStage({ kind: 'resolving' })
+      setError(null)
 
-  const suggest = useCallback(async (input: string): Promise<PlaceSuggestion[]> => {
-    const session = sessionRef.current
-    if (session === null) {
-      return []
-    }
-    return session.suggest(input)
-  }, [])
-
-  const handleSelect = useCallback((placeId: string) => {
-    const session = sessionRef.current
-    if (session === null) {
-      return
-    }
-
-    setStage({ kind: 'resolving' })
-    setError(null)
-
-    session
-      .resolve(placeId)
-      .then((place) => {
-        // El token queda consumido: la siguiente busqueda necesita otra sesion.
-        sessionRef.current = null
-        setStage({ kind: 'form', place })
-      })
-      .catch((cause: unknown) => {
-        setStage({ kind: 'search' })
-        setError(cause instanceof PlacesError ? cause.message : 'No se ha podido abrir ese lugar.')
-      })
-  }, [])
+      session
+        .resolve(placeId)
+        .then((place) => {
+          setStage({ kind: 'form', place })
+        })
+        .catch((cause: unknown) => {
+          // Si `fetchFields` falla, la sesion no se ha cerrado: se reutiliza
+          // para que reintentar no cueste una sesion mas.
+          setStage({ kind: 'search' })
+          setError(
+            cause instanceof PlacesError ? cause.message : 'No se ha podido abrir ese lugar.',
+          )
+        })
+    },
+    [session],
+  )
 
   const handleSave = useCallback(
     async (values: SpotFormValues, place: ResolvedPlace) => {
@@ -93,31 +78,17 @@ export function AddSpotFlow() {
         city: '',
         country: '',
       })
-      close()
+      onClose()
     },
-    [close],
+    [onClose],
   )
-
-  if (stage.kind === 'closed') {
-    return (
-      <button
-        type="button"
-        onClick={open}
-        disabled={makeSession === null}
-        className="absolute bottom-6 left-6 z-10 flex items-center gap-2 rounded-full bg-sky-600 py-3 pr-5 pl-4 font-medium text-white shadow-lg transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:bg-slate-400"
-      >
-        <Plus aria-hidden className="size-5" />
-        Añadir spot
-      </button>
-    )
-  }
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Añadir spot"
-      className="absolute inset-x-0 bottom-0 z-20 flex max-h-[85dvh] flex-col rounded-t-2xl bg-white shadow-2xl sm:inset-y-0 sm:right-0 sm:left-auto sm:max-h-none sm:w-96 sm:rounded-none sm:rounded-l-2xl"
+      className="absolute inset-x-0 bottom-0 z-30 flex max-h-[85dvh] flex-col rounded-t-2xl bg-white shadow-2xl sm:inset-y-0 sm:right-0 sm:left-auto sm:max-h-none sm:w-96 sm:rounded-none sm:rounded-l-2xl"
     >
       <header className="flex items-center justify-between border-b border-slate-200 p-4">
         <h2 className="font-semibold text-slate-900">
@@ -125,7 +96,7 @@ export function AddSpotFlow() {
         </h2>
         <button
           type="button"
-          onClick={close}
+          onClick={onClose}
           aria-label="Cancelar"
           className="rounded-full p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
         >
@@ -148,9 +119,40 @@ export function AddSpotFlow() {
         <SpotFormStep
           place={stage.place}
           onSave={(values) => handleSave(values, stage.place)}
-          onBack={close}
+          onBack={onClose}
         />
       )}
     </div>
   )
+}
+
+interface AddSpotFlowProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}
+
+export function AddSpotFlow({ open, onOpenChange }: AddSpotFlowProps) {
+  const makeSession = useSearchSessionFactory()
+
+  const close = useCallback(() => {
+    onOpenChange(false)
+  }, [onOpenChange])
+
+  if (!open || makeSession === null) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          onOpenChange(true)
+        }}
+        disabled={makeSession === null}
+        className="absolute right-6 bottom-24 z-20 flex items-center gap-2 rounded-full bg-sky-600 py-3 pr-5 pl-4 font-medium text-white shadow-lg transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:bg-slate-400 sm:bottom-6"
+      >
+        <Plus aria-hidden className="size-5" />
+        Añadir spot
+      </button>
+    )
+  }
+
+  return <AddSpotPanel makeSession={makeSession} onClose={close} />
 }

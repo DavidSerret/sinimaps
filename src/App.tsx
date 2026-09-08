@@ -1,15 +1,21 @@
 import { APIProvider } from '@vis.gl/react-google-maps'
+import { useState } from 'react'
 
 import { MapView } from './map/MapView'
 import { MissingConfigScreen } from './map/MissingConfigScreen'
 import { readMapConfig } from './map/config'
 import { AddSpotFlow } from './spots/AddSpotFlow'
+import { SpotsPanel } from './spots/SpotsPanel'
+import { SpotSelectionProvider } from './spots/SpotSelectionProvider'
 
 /** `places` alimenta el buscador del alta de spots. */
 const GOOGLE_MAPS_LIBRARIES = ['places']
 
 export default function App() {
   const result = readMapConfig()
+  // Vive aqui porque lo abren dos sitios: el boton flotante y el estado vacio
+  // de la lista.
+  const [addingSpot, setAddingSpot] = useState(false)
 
   if (!result.ok) {
     return <MissingConfigScreen missing={result.missing} />
@@ -17,10 +23,17 @@ export default function App() {
 
   return (
     <APIProvider apiKey={result.config.apiKey} libraries={GOOGLE_MAPS_LIBRARIES}>
-      <div className="relative h-dvh w-full overflow-hidden">
-        <MapView mapId={result.config.mapId} />
-        <AddSpotFlow />
-      </div>
+      <SpotSelectionProvider>
+        <div className="relative h-dvh w-full overflow-hidden">
+          <MapView mapId={result.config.mapId} />
+          <SpotsPanel
+            onAddSpot={() => {
+              setAddingSpot(true)
+            }}
+          />
+          <AddSpotFlow open={addingSpot} onOpenChange={setAddingSpot} />
+        </div>
+      </SpotSelectionProvider>
     </APIProvider>
   )
 }

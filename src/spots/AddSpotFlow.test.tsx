@@ -6,6 +6,7 @@
  * `city`/`country` vacios porque no pueden salir de Place Details.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { db } from '../db/client'
@@ -14,6 +15,12 @@ import { CATEGORY_ID_CAFE, CATEGORY_ID_RESTAURANTE } from '../db/seed'
 import type { PlaceSuggestion, ResolvedPlace } from '../places/client'
 import { PlacesError } from '../places/client'
 import { AddSpotFlow } from './AddSpotFlow'
+
+/** AddSpotFlow es controlado; este harness le da el estado de apertura. */
+function Harness() {
+  const [open, setOpen] = useState(false)
+  return <AddSpotFlow open={open} onOpenChange={setOpen} />
+}
 
 const mocks = vi.hoisted(() => ({
   suggest: vi.fn<(input: string) => Promise<PlaceSuggestion[]>>(),
@@ -75,7 +82,7 @@ beforeEach(async () => {
 
 describe('alta de un spot', () => {
   it('guarda el spot con los campos correctos', async () => {
-    render(<AddSpotFlow />)
+    render(<Harness />)
     await reachForm()
 
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Las Torres' } })
@@ -114,7 +121,7 @@ describe('alta de un spot', () => {
   })
 
   it('no guarda el nombre de Google salvo que se acepte explicitamente', async () => {
-    render(<AddSpotFlow />)
+    render(<Harness />)
     await reachForm()
 
     // El campo arranca vacio aunque Google haya devuelto un nombre.
@@ -139,7 +146,7 @@ describe('alta de un spot', () => {
   it('preselecciona la categoria segun el primaryType, y se puede cambiar', async () => {
     mocks.resolve.mockResolvedValue({ ...RESOLVED, primaryType: 'italian_restaurant' })
 
-    render(<AddSpotFlow />)
+    render(<Harness />)
     await reachForm()
 
     // Las categorias llegan por useLiveQuery, asi que el select no tiene sus
@@ -160,7 +167,7 @@ describe('alta de un spot', () => {
   })
 
   it('cancelar no deja nada guardado', async () => {
-    render(<AddSpotFlow />)
+    render(<Harness />)
     await reachForm()
 
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'A medias' } })
@@ -175,7 +182,7 @@ describe('alta de un spot', () => {
       new PlacesError('quota', 'Se ha agotado la cuota de Places. Revisa los limites diarios.'),
     )
 
-    render(<AddSpotFlow />)
+    render(<Harness />)
     fireEvent.click(screen.getByRole('button', { name: /añadir spot/i }))
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'petronas' } })
 
@@ -186,7 +193,7 @@ describe('alta de un spot', () => {
 
 describe('session tokens', () => {
   it('usa una sesion por busqueda y la renueva tras resolver', async () => {
-    render(<AddSpotFlow />)
+    render(<Harness />)
 
     // Abrir el panel abre una sesion.
     fireEvent.click(screen.getByRole('button', { name: /añadir spot/i }))

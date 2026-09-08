@@ -1,7 +1,26 @@
 /**
  * El mapa a pantalla completa.
  *
- * Todavia no pinta ningun spot de la base de datos: eso llega en el paso 5.
+ * Pinta los spots guardados en IndexedDB. Aqui no se llama a Places: hacerlo
+ * por marcador seria renderizar contenido de Places en masa.
+ *
+ * CUIDADO CON LA ALTURA, que no hay test que lo cubra:
+ *
+ * Cuando se le pasa `className`, el componente `Map` de vis.gl DESCARTA su
+ * `style` interno, que es quien lleva `width: 100%` y `height: 100%`. La altura
+ * pasa a depender por completo de las clases, y un mapa sin altura se colapsa a
+ * un recuadro diminuto arriba a la izquierda.
+ *
+ * La cadena que la sostiene es esta, y hay que mantenerla entera:
+ *
+ *   App: `h-dvh` (altura definitiva)
+ *     -> este `div`: `size-full`
+ *       -> `Map`: `size-full`
+ *
+ * Si algun ancestro nuevo se queda sin altura definida, los `100%` dejan de
+ * resolver y el mapa se colapsa en silencio. Ademas, un mapa de tamano cero
+ * nunca produce `getBounds()`, y el clusterer lanza al hacer `assert` sobre ese
+ * valor, asi que un fallo de layout acaba en excepcion.
  */
 import {
   ControlPosition,
@@ -12,6 +31,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { GeolocateButton } from './GeolocateButton'
+import { SpotMarkers } from './SpotMarkers'
 import { readViewport, writeViewport } from './viewport'
 
 /** Espera tras el ultimo movimiento antes de guardar el encuadre. */
@@ -60,7 +80,9 @@ export function MapView({ mapId }: MapViewProps) {
         clickableIcons={false}
         reuseMaps
         className="size-full"
-      />
+      >
+        <SpotMarkers />
+      </Map>
 
       <MapControl position={ControlPosition.RIGHT_BOTTOM}>
         <GeolocateButton />

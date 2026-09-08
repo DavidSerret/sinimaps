@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import App from './App.tsx'
+import { ErrorBoundary } from './lib/ErrorBoundary'
 import './index.css'
 
 const rootElement = document.getElementById('root')
@@ -12,6 +13,10 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <App />
+    {/* Envuelve a toda la app: un fallo sin frontera deja la pantalla en
+        blanco y sin pista alguna, que es indepurable en el movil. */}
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 )
