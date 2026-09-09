@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { db } from './client'
-import { NOT_DELETED } from './constants'
+import { COORDS_MAX_AGE_MS, NOT_DELETED } from './constants'
 import {
   createPhoto,
   createSpot,
@@ -10,6 +10,7 @@ import {
   listCategories,
   listPhotosBySpot,
   listSpots,
+  refreshCoordinatesIfStale,
   softDeleteCategory,
   softDeletePhoto,
   softDeleteSpot,
@@ -233,5 +234,51 @@ describe('fotos', () => {
 
     expect(await listPhotosBySpot(spot.id)).toHaveLength(0)
     expect(await db.photos.count()).toBe(1)
+  })
+})
+
+describe('refresco de coordenadas caducadas', () => {
+  it('no escribe si las coordenadas siguen vigentes', async () => {
+    const created = await createSampleSpot()
+
+    const refreshed = await refreshCoordinatesIfStale(created, { lat: 1, lng: 2 })
+
+    expect(refreshed).toBe(false)
+
+    const stored = await getSpot(created.id)
+    expect(stored?.lat).toBe(created.lat)
+    expect(stored?.lng).toBe(created.lng)
+    expect(stored?.coordsFetchedAt).toBe(created.coordsFetchedAt)
+  })
+
+  it('reescribe lat, lng y coordsFetchedAt pasados los 30 dias', async () => {
+    const created = await createSampleSpot()
+
+    // Envejece las coordenadas justo por encima del umbral.
+    const stale = Date.now() - COORDS_MAX_AGE_MS - 1000
+    await updateSpot(created.id, { coordsFetchedAt: stale })
+    const aged = await getSpot(created.id)
+    expect(aged).toBeDefined()
+
+    const before = Date.now()
+    const refreshed = await refreshCoordinatesIfStale(aged as Spot, { lat: 3.2, lng: 101.9 })
+
+    expect(refreshed).toBe(true)
+
+    const stored = await getSpot(created.id)
+    expect(stored?.lat).toBe(3.2)
+    expect(stored?.lng).toBe(101.9)
+    expect(stored?.coordsFetchedAt).toBeGreaterThanOrEqual(before)
+  })
+
+  it('el umbral son exactamente 30 dias', async () => {
+    const created = await createSampleSpot()
+
+    // Un pelo por debajo del umbral: todavia vigente.
+    const almost = Date.now() - COORDS_MAX_AGE_MS + 60_000
+    await updateSpot(created.id, { coordsFetchedAt: almost })
+    const aged = await getSpot(created.id)
+
+    expect(await refreshCoordinatesIfStale(aged as Spot, { lat: 9, lng: 9 })).toBe(false)
   })
 })

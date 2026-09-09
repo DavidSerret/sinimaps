@@ -7,13 +7,9 @@
  * renderizar. Antes de anadir cualquier campo nuevo procedente de Places hay
  * que contrastarlo con esa restriccion.
  *
- * TODO (paso 6): refrescar las coordenadas caducadas.
- * `coordsFetchedAt` no es decorativo: existe para cumplir el limite de 30 dias
- * de retencion. Falta una funcion que busque los spots cuyas coordenadas
- * superen COORDS_MAX_AGE_MS, las vuelva a pedir a Place Details a partir de
- * `googlePlaceId` y actualice `lat`, `lng` y `coordsFetchedAt`. Los spots que
- * no se puedan refrescar deben quedarse sin coordenadas, no conservarlas
- * caducadas. El indice `coordsFetchedAt` esta puesto para esa consulta.
+ * El refresco de coordenadas caducadas vive en `refreshCoordinatesIfStale`, al
+ * final de este fichero. Es la unica escritura de toda la app que persiste un
+ * dato venido de Places, y alli esta explicado por que se permite.
  *
  * TODO (relacionado): poblar `city` y `country` por reverse geocoding contra
  * Nominatim (OpenStreetMap), NO con los address components de Place Details.
@@ -25,7 +21,7 @@ import Dexie from 'dexie'
 
 import { normalizeText } from '../../lib/text'
 import { db } from '../client'
-import { NOT_DELETED } from '../constants'
+import { COORDS_MAX_AGE_MS, NOT_DELETED } from '../constants'
 import type { SpotRow } from '../rows'
 import { toFlag, toSpot } from '../rows'
 import { NotFoundError, assertRating, newId, nextUpdatedAt, normalizeTags, now } from '../support'
@@ -242,4 +238,46 @@ export async function restoreSpot(id: Uuid): Promise<void> {
   }
   const timestamp = nextUpdatedAt(current.updatedAt)
   await db.spots.update(id, { deletedAt: NOT_DELETED, updatedAt: timestamp })
+}
+
+/** Las coordenadas caducan a los 30 dias. */
+export function areCoordsStale(spot: Spot, at: Timestamp = now()): boolean {
+  return at - spot.coordsFetchedAt > COORDS_MAX_AGE_MS
+}
+
+/**
+ * Vuelve a sellar las coordenadas de un spot con las que acaba de devolver
+ * Place Details, pero SOLO si las guardadas han superado los 30 dias.
+ *
+ * ============================================================================
+ * ESTA ES LA UNICA ESCRITURA DE TODA LA APP QUE PERSISTE UN DATO DE PLACES.
+ *
+ * Es legitima porque las coordenadas tienen una excepcion explicita en los
+ * terminos de Google Maps Platform: se pueden cachear hasta 30 dias. Por eso
+ * `coordsFetchedAt` existe, y por eso hay que volver a pedirlas al vencer.
+ *
+ * NO ES UN PRECEDENTE PARA NINGUN OTRO CAMPO. El nombre, la direccion, el
+ * horario, la valoracion y las fotos NO tienen esa excepcion: se piden en vivo
+ * cada vez que se abre la ficha y no tocan disco jamas. Si alguien llega aqui
+ * buscando justificacion para guardar `formattedAddress` "que total ya
+ * guardamos lat/lng", la respuesta es no.
+ * ============================================================================
+ *
+ * @returns `true` si escribio, `false` si las coordenadas seguian vigentes.
+ */
+export async function refreshCoordinatesIfStale(
+  spot: Spot,
+  coords: { lat: number; lng: number },
+): Promise<boolean> {
+  if (!areCoordsStale(spot)) {
+    return false
+  }
+
+  await updateSpot(spot.id, {
+    lat: coords.lat,
+    lng: coords.lng,
+    coordsFetchedAt: now(),
+  })
+
+  return true
 }

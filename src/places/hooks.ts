@@ -2,8 +2,8 @@
 import { useMapsLibrary } from '@vis.gl/react-google-maps'
 import { useMemo } from 'react'
 
-import type { PlacesSearchSession } from './client'
-import { createSearchSession } from './client'
+import type { PlaceDetails, PlacesSearchSession } from './client'
+import { createSearchSession, fetchPlaceDetails } from './client'
 
 /**
  * Devuelve una fabrica de sesiones de busqueda, o `null` mientras la libreria
@@ -20,5 +20,22 @@ export function useSearchSessionFactory(): (() => PlacesSearchSession) | null {
       return null
     }
     return () => createSearchSession(places)
+  }, [places])
+}
+
+/**
+ * Devuelve la funcion que pide la ficha de un sitio, o `null` mientras la
+ * libreria `places` no ha terminado de cargar.
+ *
+ * Sin session token, a diferencia de la busqueda: es una consulta suelta.
+ */
+export function usePlaceDetailsFetcher(): ((placeId: string) => Promise<PlaceDetails>) | null {
+  const places = useMapsLibrary('places')
+
+  return useMemo(() => {
+    if (places === null) {
+      return null
+    }
+    return (placeId: string) => fetchPlaceDetails(places, placeId)
   }, [places])
 }

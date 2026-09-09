@@ -5,6 +5,7 @@ import { MapView } from './map/MapView'
 import { MissingConfigScreen } from './map/MissingConfigScreen'
 import { readMapConfig } from './map/config'
 import { AddSpotFlow } from './spots/AddSpotFlow'
+import { SpotDetail } from './spots/SpotDetail'
 import { SpotsPanel } from './spots/SpotsPanel'
 import { SpotSelectionProvider } from './spots/SpotSelectionProvider'
 
@@ -32,6 +33,8 @@ export default function App() {
             }}
           />
           <AddSpotFlow open={addingSpot} onOpenChange={setAddingSpot} />
+          {/* Se abre sola cuando hay seleccion, venga de la lista o del mapa. */}
+          <SpotDetail />
         </div>
       </SpotSelectionProvider>
     </APIProvider>

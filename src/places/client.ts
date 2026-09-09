@@ -67,8 +67,98 @@ export interface PlacesSearchSession {
   resolve: (placeId: string) => Promise<ResolvedPlace>
 }
 
-/** Lo unico que se pide a Place Details. Nada mas. */
+/** Lo unico que se pide al resolver un sitio del autocompletado. Nada mas. */
 const PLACE_FIELDS = ['id', 'location', 'displayName', 'primaryType'] as const
+
+/**
+ * Campos de la ficha de detalle.
+ *
+ * NADA DE ESTO SE PERSISTE, con una unica excepcion: `location`, que alimenta
+ * el refresco de coordenadas caducadas (ver `refreshCoordinatesIfStale` en
+ * `src/db/repositories/spots.ts`). El resto vive en memoria mientras la ficha
+ * esta abierta y desaparece al cerrarla.
+ *
+ * Sobre las dos adiciones a la lista original:
+ *
+ * - `location` es obligatorio para poder refrescar lat/lng a los 30 dias.
+ * - `utcOffsetMinutes` hace falta porque los horarios llegan en la zona del
+ *   sitio: sin el, "abierto ahora" miente en cuanto planificas desde otro huso.
+ *
+ * Ninguna sube el tramo de facturacion: `rating` y `userRatingCount` ya colocan
+ * la llamada en el tramo mas caro.
+ */
+const DETAIL_FIELDS = [
+  'displayName',
+  'formattedAddress',
+  'regularOpeningHours',
+  'rating',
+  'userRatingCount',
+  'photos',
+  'attributions',
+  'utcOffsetMinutes',
+  'location',
+] as const
+
+/** Ancho de las miniaturas de la galeria. */
+export const PHOTO_THUMBNAIL_WIDTH = 400
+
+/** Ancho al ampliar una foto. */
+export const PHOTO_FULL_WIDTH = 1200
+
+/**
+ * Cuantas fotos se muestran como maximo.
+ *
+ * Cada foto que se llega a pintar es una peticion facturada aparte, asi que el
+ * limite es una decision de coste, no de diseno visual.
+ */
+export const MAX_PHOTOS = 3
+
+/** Un tramo horario, con los minutos desde medianoche en hora LOCAL DEL SITIO. */
+export interface OpeningPeriod {
+  /** Dia de apertura, 0 = domingo. */
+  openDay: number
+  openMinutes: number
+  /** `null` si el sitio no cierra (abierto 24 h). */
+  closeDay: number | null
+  closeMinutes: number | null
+}
+
+export interface PlacePhoto {
+  /** URL de la miniatura. Solo para pintarla ahora; jamas se guarda. */
+  thumbnailUri: string
+  /** URL a mayor tamano, para la vista ampliada. */
+  fullUri: string
+  /** Autores de la foto. Google exige mostrarlos junto a la imagen. */
+  authors: { name: string; uri: string | null }[]
+}
+
+export interface PlaceAttribution {
+  provider: string
+  providerUri: string | null
+}
+
+/**
+ * La ficha de Google, ya normalizada a tipos propios.
+ *
+ * Se normaliza a proposito: asi ningun objeto `Place` de Google circula por la
+ * UI, y queda a la vista que lo unico que sale de aqui son datos de pintar.
+ */
+export interface PlaceDetails {
+  placeId: string
+  displayName: string | null
+  formattedAddress: string | null
+  /** Horario semanal ya localizado por Google. */
+  weekdayDescriptions: string[]
+  periods: OpeningPeriod[]
+  /** Desfase del sitio respecto a UTC, en minutos. */
+  utcOffsetMinutes: number | null
+  rating: number | null
+  userRatingCount: number | null
+  photos: PlacePhoto[]
+  attributions: PlaceAttribution[]
+  /** Coordenadas frescas. El unico campo de aqui que puede persistirse. */
+  location: { lat: number; lng: number } | null
+}
 
 function classify(error: unknown): PlacesError {
   if (error instanceof PlacesError) {
@@ -202,4 +292,76 @@ export function createSearchSession(places: google.maps.PlacesLibrary): PlacesSe
   }
 
   return { suggest, resolve }
+}
+
+/** Convierte un punto de apertura de Google a minutos desde medianoche. */
+function toMinutes(point: google.maps.places.OpeningHoursPoint): number {
+  return point.hour * 60 + point.minute
+}
+
+/**
+ * Pide la ficha de un sitio a Place Details.
+ *
+ * SIN SESSION TOKEN, y no es un descuido: el token del autocompletado se
+ * consume al resolver el sitio y reutilizarlo factura de mas, ademas de que
+ * Google lo ignora. Esta es una consulta suelta, no la cola de una busqueda.
+ *
+ * Lo que devuelve NO PUEDE PERSISTIRSE, salvo `location`. Ver `DETAIL_FIELDS`.
+ */
+export async function fetchPlaceDetails(
+  places: google.maps.PlacesLibrary,
+  placeId: string,
+): Promise<PlaceDetails> {
+  try {
+    const requested = new places.Place({ id: placeId })
+    const { place } = await requested.fetchFields({ fields: [...DETAIL_FIELDS] })
+
+    const hours = place.regularOpeningHours
+    const periods: OpeningPeriod[] = (hours?.periods ?? []).map((period) => ({
+      openDay: period.open.day,
+      openMinutes: toMinutes(period.open),
+      closeDay: period.close?.day ?? null,
+      closeMinutes:
+        period.close === null || period.close === undefined ? null : toMinutes(period.close),
+    }))
+
+    // `getURI` no descarga nada: solo compone la URL. La imagen se pide cuando
+    // el navegador pinta el <img>, y por eso la galeria va con carga diferida.
+    const photos: PlacePhoto[] = (place.photos ?? []).slice(0, MAX_PHOTOS).map((photo) => ({
+      thumbnailUri: photo.getURI({ maxWidth: PHOTO_THUMBNAIL_WIDTH }),
+      fullUri: photo.getURI({ maxWidth: PHOTO_FULL_WIDTH }),
+      authors: photo.authorAttributions.map((author) => ({
+        name: author.displayName,
+        uri: author.uri,
+      })),
+    }))
+
+    const attributions: PlaceAttribution[] = (place.attributions ?? [])
+      .filter((attribution) => attribution.provider !== null)
+      .map((attribution) => ({
+        provider: attribution.provider ?? '',
+        providerUri: attribution.providerURI,
+      }))
+
+    const location = place.location
+
+    return {
+      placeId,
+      displayName: place.displayName ?? null,
+      formattedAddress: place.formattedAddress ?? null,
+      weekdayDescriptions: hours?.weekdayDescriptions ?? [],
+      periods,
+      utcOffsetMinutes: place.utcOffsetMinutes ?? null,
+      rating: place.rating ?? null,
+      userRatingCount: place.userRatingCount ?? null,
+      photos,
+      attributions,
+      location:
+        location === null || location === undefined
+          ? null
+          : { lat: location.lat(), lng: location.lng() },
+    }
+  } catch (error) {
+    throw classify(error)
+  }
 }
