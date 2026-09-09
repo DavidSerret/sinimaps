@@ -7,12 +7,13 @@
  * Es el mismo componente en escritorio y en movil; lo que cambia es el envase
  * (panel lateral o bottom sheet), no el contenido.
  */
-import { Check, MapPin, Plus } from 'lucide-react'
+import { Check, MapPin, Plus, SearchX } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 
-import { useCategories, useSpots } from '../db/hooks'
+import { useCategories } from '../db/hooks'
 import type { Category, Uuid } from '../db/types'
 import { CategoryIcon } from './CategoryIcon'
+import { useFilteredSpots } from './filteredSpotsContext'
 import { useSpotSelection } from './selectionContext'
 
 interface SpotListProps {
@@ -20,7 +21,7 @@ interface SpotListProps {
 }
 
 export function SpotList({ onAddSpot }: SpotListProps) {
-  const spots = useSpots()
+  const { spots, total, filters } = useFilteredSpots()
   const categories = useCategories()
   const { selection, hoveredSpotId, selectFromList, setHoveredSpotId } = useSpotSelection()
 
@@ -45,6 +46,31 @@ export function SpotList({ onAddSpot }: SpotListProps) {
 
   if (spots === undefined) {
     return <p className="p-4 text-sm text-slate-500">Cargando spots...</p>
+  }
+
+  // Dos vacios distintos, que no deben confundirse: no tener nada guardado
+  // pide dar de alta el primero, mientras que tener spots y que ninguno pase el
+  // filtro pide aflojar el filtro. Con el mismo mensaje, el segundo caso parece
+  // que se han perdido los datos.
+  if (spots.length === 0 && total !== undefined && total > 0) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-3 p-8 text-center">
+        <SearchX aria-hidden className="size-8 text-slate-300" />
+        <div>
+          <p className="font-medium text-slate-700">Ningún spot pasa el filtro</p>
+          <p className="mt-1 text-sm text-slate-500">
+            Tienes {total} spots guardados, pero ninguno cumple lo que has pedido.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={filters.clearAll}
+          className="mt-1 rounded-full border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+        >
+          Limpiar filtros
+        </button>
+      </div>
+    )
   }
 
   if (spots.length === 0) {

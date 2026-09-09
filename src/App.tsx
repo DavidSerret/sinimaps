@@ -5,6 +5,7 @@ import { MapView } from './map/MapView'
 import { MissingConfigScreen } from './map/MissingConfigScreen'
 import { readMapConfig } from './map/config'
 import { AddSpotFlow } from './spots/AddSpotFlow'
+import { FilteredSpotsProvider } from './spots/FilteredSpotsProvider'
 import { SpotDetail } from './spots/SpotDetail'
 import { SpotsPanel } from './spots/SpotsPanel'
 import { SpotSelectionProvider } from './spots/SpotSelectionProvider'
@@ -25,17 +26,21 @@ export default function App() {
   return (
     <APIProvider apiKey={result.config.apiKey} libraries={GOOGLE_MAPS_LIBRARIES}>
       <SpotSelectionProvider>
-        <div className="relative h-dvh w-full overflow-hidden">
-          <MapView mapId={result.config.mapId} />
-          <SpotsPanel
-            onAddSpot={() => {
-              setAddingSpot(true)
-            }}
-          />
-          <AddSpotFlow open={addingSpot} onOpenChange={setAddingSpot} />
-          {/* Se abre sola cuando hay seleccion, venga de la lista o del mapa. */}
-          <SpotDetail />
-        </div>
+        {/* Va por dentro de la seleccion: al filtrar necesita poder deseleccionar
+            un spot que deje de verse. */}
+        <FilteredSpotsProvider>
+          <div className="relative h-dvh w-full overflow-hidden">
+            <MapView mapId={result.config.mapId} />
+            <SpotsPanel
+              onAddSpot={() => {
+                setAddingSpot(true)
+              }}
+            />
+            <AddSpotFlow open={addingSpot} onOpenChange={setAddingSpot} />
+            {/* Se abre sola cuando hay seleccion, venga de la lista o del mapa. */}
+            <SpotDetail />
+          </div>
+        </FilteredSpotsProvider>
       </SpotSelectionProvider>
     </APIProvider>
   )

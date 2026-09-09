@@ -1,5 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { BrowserRouter } from 'react-router-dom'
 
 import App from './App.tsx'
 import { ErrorBoundary } from './lib/ErrorBoundary'
@@ -16,7 +17,11 @@ createRoot(rootElement).render(
     {/* Envuelve a toda la app: un fallo sin frontera deja la pantalla en
         blanco y sin pista alguna, que es indepurable en el movil. */}
     <ErrorBoundary>
-      <App />
+      {/* Los filtros viven en la query string, asi que la app entera necesita
+          un router por debajo. */}
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
     </ErrorBoundary>
   </StrictMode>,
 )

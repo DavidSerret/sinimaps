@@ -15,8 +15,9 @@ import type { Marker } from '@googlemaps/markerclusterer'
 import { useMap } from '@vis.gl/react-google-maps'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
-import { useCategories, useSpots } from '../db/hooks'
+import { useCategories } from '../db/hooks'
 import type { Category, Spot, Uuid } from '../db/types'
+import { useFilteredSpots } from '../spots/filteredSpotsContext'
 import { useSpotSelection } from '../spots/selectionContext'
 import { SpotMarker } from './SpotMarker'
 import { useSpotClusterer } from './useSpotClusterer'
@@ -47,7 +48,9 @@ function hasDrawableCoords(spot: Spot): boolean {
 
 export function SpotMarkers() {
   const map = useMap()
-  const spots = useSpots()
+  // El mismo conjunto que ve la lista: por construccion no puede haber un
+  // marcador visible que no este en la lista ni al reves.
+  const { spots } = useFilteredSpots()
   const categories = useCategories()
   const { selection, hoveredSpotId, selectFromMap } = useSpotSelection()
 

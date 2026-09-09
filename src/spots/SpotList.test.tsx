@@ -7,17 +7,29 @@
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { db } from '../db/client'
 import { createSpot, updateSpot } from '../db/repositories/spots'
 import { CATEGORY_ID_CAFE, CATEGORY_ID_RESTAURANTE } from '../db/seed'
+import { FilteredSpotsProvider } from './FilteredSpotsProvider'
 import { SpotList } from './SpotList'
 import { SpotSelectionProvider } from './SpotSelectionProvider'
 import { useSpotSelection } from './selectionContext'
 
+/**
+ * La lista lee el conjunto ya filtrado del contexto, y ese contexto guarda los
+ * filtros en la URL, asi que hace falta un router por debajo.
+ */
 function wrap(children: ReactNode) {
-  return render(<SpotSelectionProvider>{children}</SpotSelectionProvider>)
+  return render(
+    <MemoryRouter>
+      <SpotSelectionProvider>
+        <FilteredSpotsProvider>{children}</FilteredSpotsProvider>
+      </SpotSelectionProvider>
+    </MemoryRouter>,
+  )
 }
 
 async function seedSpot(name: string, categoryId: string, visited = false) {

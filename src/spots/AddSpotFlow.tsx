@@ -146,7 +146,9 @@ export function AddSpotFlow({ open, onOpenChange }: AddSpotFlowProps) {
           onOpenChange(true)
         }}
         disabled={makeSession === null}
-        className="absolute right-6 bottom-24 z-20 flex items-center gap-2 rounded-full bg-sky-600 py-3 pr-5 pl-4 font-medium text-white shadow-lg transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:bg-slate-400 sm:bottom-6"
+        // Oculto en movil: alli el boton de anadir vive en el asa de la hoja,
+        // porque flotando se superponia al contador y a "Limpiar filtros".
+        className="absolute right-6 bottom-6 z-20 hidden items-center gap-2 rounded-full bg-sky-600 py-3 pr-5 pl-4 font-medium text-white shadow-lg transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:bg-slate-400 sm:flex"
       >
         <Plus aria-hidden className="size-5" />
         Añadir spot

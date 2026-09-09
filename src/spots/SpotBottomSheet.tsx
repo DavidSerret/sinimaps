@@ -1,24 +1,42 @@
 /**
- * Bottom sheet arrastrable con tres alturas: cerrado, medio y expandido.
+ * El envase de la lista: hoja arrastrable en movil, panel lateral en
+ * escritorio. Un solo arbol de DOM, y quien decide cual se ve es CSS.
  *
- * El arrastre usa Pointer Events, que cubren raton, dedo y lapiz con el mismo
- * codigo, y `setPointerCapture` para que soltar fuera del asa no deje el sheet
- * pegado al dedo.
+ * POR QUE YA NO HAY DETECCION POR JAVASCRIPT:
  *
- * Mientras se arrastra, la altura la manda el gesto; al soltar, se ajusta a la
- * parada mas cercana. La animacion se desactiva durante el arrastre para que el
- * sheet siga al dedo sin retraso.
+ * Antes esto se partia en dos ramas con `useIsDesktop` (matchMedia) mientras
+ * que el contenido usaba clases `sm:`. Eran dos mecanismos independientes
+ * decidiendo el mismo breakpoint, y basta con que discrepen un instante para
+ * que salga un hibrido: la estructura de movil con el contenido de escritorio.
+ * Ademas jsdom no implementa `matchMedia`, asi que en los tests siempre se
+ * tomaba la rama de escritorio y la de movil no se ejecutaba nunca.
+ *
+ * Ahora manda solo CSS. El breakpoint es uno, esta en las clases, y el marcado
+ * de movil existe siempre en el DOM, de modo que un test puede comprobarlo.
+ *
+ * La altura de la hoja viaja por variable CSS y no por `style.height` porque
+ * un estilo en linea gana a cualquier clase, incluida `sm:h-auto`, y en
+ * escritorio la hoja se quedaria con la altura del movil.
  */
+import type { CSSProperties, ReactNode } from 'react'
 import { useCallback, useRef, useState } from 'react'
 
 import type { SheetHeight } from './sheetSnap'
 import { SNAP_ORDER, SNAP_POINTS, nearestSnap } from './sheetSnap'
 
-interface SpotBottomSheetProps {
-  children: React.ReactNode
+const SNAP_LABELS: Record<SheetHeight, string> = {
+  closed: 'cerrado',
+  half: 'a media altura',
+  expanded: 'expandido',
 }
 
-export function SpotBottomSheet({ children }: SpotBottomSheetProps) {
+interface SpotBottomSheetProps {
+  children: ReactNode
+  /** Acciones junto al asa. Solo se ven en movil, donde no hay boton flotante. */
+  actions?: ReactNode
+}
+
+export function SpotBottomSheet({ children, actions }: SpotBottomSheetProps) {
   const [snap, setSnap] = useState<SheetHeight>('half')
   const [dragHeight, setDragHeight] = useState<number | null>(null)
   const dragging = useRef(false)
@@ -34,7 +52,7 @@ export function SpotBottomSheet({ children }: SpotBottomSheetProps) {
     if (!dragging.current) {
       return
     }
-    // Se mide desde abajo: cuanto mas arriba el dedo, mas alto el sheet.
+    // Se mide desde abajo: cuanto mas arriba el dedo, mas alta la hoja.
     const fromBottom = ((window.innerHeight - event.clientY) / window.innerHeight) * 100
     setDragHeight(Math.min(95, Math.max(8, fromBottom)))
   }, [])
@@ -64,27 +82,35 @@ export function SpotBottomSheet({ children }: SpotBottomSheetProps) {
   return (
     <section
       aria-label="Mis spots"
-      className={`absolute inset-x-0 bottom-0 z-10 flex flex-col rounded-t-2xl bg-white shadow-2xl ${
+      data-snap={snap}
+      style={{ '--sheet-height': `${String(height)}dvh` } as CSSProperties}
+      className={`absolute inset-x-0 bottom-0 z-10 flex h-[var(--sheet-height)] flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:inset-y-0 sm:right-auto sm:left-0 sm:h-auto sm:w-80 sm:rounded-none sm:border-r sm:border-slate-200 sm:shadow-lg ${
         dragHeight === null ? 'transition-[height] duration-200' : ''
       }`}
-      style={{ height: `${String(height)}dvh` }}
     >
-      <div
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-        className="shrink-0 cursor-grab touch-none px-4 pt-3 pb-2 active:cursor-grabbing"
-      >
-        <button
-          type="button"
-          onClick={cycle}
-          aria-label={`Mis spots, panel ${snap === 'closed' ? 'cerrado' : snap === 'half' ? 'a media altura' : 'expandido'}. Pulsa para cambiar`}
-          className="mx-auto block h-1.5 w-10 rounded-full bg-slate-300"
-        />
+      {/* Barra de agarre: solo movil. En escritorio la altura la fija el panel. */}
+      <div className="relative shrink-0 sm:hidden">
+        <div
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          className="cursor-grab touch-none px-3 pt-3 pb-2 active:cursor-grabbing"
+        >
+          <button
+            type="button"
+            onClick={cycle}
+            aria-label={`Mis spots, panel ${SNAP_LABELS[snap]}. Pulsa para cambiar de altura`}
+            className="mx-auto block h-1.5 w-10 rounded-full bg-slate-300"
+          />
+        </div>
+
+        {/* Encima de la zona de arrastre, no dentro: asi pulsar el boton no
+            inicia un arrastre. */}
+        {actions !== undefined && <div className="absolute top-1.5 right-2">{actions}</div>}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
+      <div className="flex min-h-0 flex-1 flex-col">{children}</div>
     </section>
   )
 }

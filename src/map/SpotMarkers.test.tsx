@@ -18,11 +18,13 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode, Ref } from 'react'
 import { forwardRef } from 'react'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { db } from '../db/client'
 import { createSpot } from '../db/repositories/spots'
 import { CATEGORY_ID_CAFE } from '../db/seed'
+import { FilteredSpotsProvider } from '../spots/FilteredSpotsProvider'
 import { SpotSelectionProvider } from '../spots/SpotSelectionProvider'
 import { SpotMarkers } from './SpotMarkers'
 
@@ -56,11 +58,19 @@ vi.mock('@googlemaps/markerclusterer', () => ({
   }),
 }))
 
+/**
+ * Los marcadores toman el mismo conjunto filtrado que la lista, y ese contexto
+ * guarda los filtros en la URL: de ahi el router.
+ */
 function renderMarkers() {
   return render(
-    <SpotSelectionProvider>
-      <SpotMarkers />
-    </SpotSelectionProvider>,
+    <MemoryRouter>
+      <SpotSelectionProvider>
+        <FilteredSpotsProvider>
+          <SpotMarkers />
+        </FilteredSpotsProvider>
+      </SpotSelectionProvider>
+    </MemoryRouter>,
   )
 }
 
