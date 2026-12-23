@@ -4,8 +4,12 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+/** GitHub Pages sirve la app en este subdirectorio, no en la raiz. */
+const BASE = '/sinimaps/'
+
 // https://vite.dev/config/
 export default defineConfig({
+  base: BASE,
   plugins: [
     react(),
     tailwindcss(),
@@ -19,7 +23,8 @@ export default defineConfig({
         short_name: 'SiniMaps',
         description: 'Spots de viaje guardados sobre un mapa.',
         lang: 'es',
-        start_url: '/',
+        start_url: BASE,
+        scope: BASE,
         display: 'standalone',
         theme_color: '#0284c7',
         background_color: '#ffffff',
@@ -39,7 +44,8 @@ export default defineConfig({
         // de Google: sus terminos no permiten guardar ni los tiles del mapa ni
         // el contenido de Place Details. Ver DECISIONS.md.
         globPatterns: ['**/*.{js,css,html,svg,png}'],
-        navigateFallback: '/index.html',
+        // Relativo al service worker, para que siga dentro de `BASE`.
+        navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
       },
     }),
@@ -51,5 +57,7 @@ export default defineConfig({
     setupFiles: ['./src/test-setup.ts'],
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
     css: true,
+    // Por encima de lo que esperan los `findBy` (ver test-setup.ts).
+    testTimeout: 20_000,
   },
 })

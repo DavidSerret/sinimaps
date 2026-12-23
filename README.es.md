@@ -2,6 +2,8 @@
 
 # SiniMaps
 
+**App publicada:** https://davidserret.github.io/sinimaps/
+
 Web app personal para guardar y consultar spots de viaje sobre un mapa mundial,
 empezando por Kuala Lumpur. Uso individual, sin cuentas ni colaboración.
 La interfaz de la app está en español.
@@ -34,7 +36,7 @@ cp .env.example .env
 npm run dev
 ```
 
-El servidor de desarrollo queda en http://localhost:5173.
+El servidor de desarrollo queda en http://localhost:5173/sinimaps/.
 
 Si falta alguna de las dos variables, la app no intenta pintar el mapa: muestra
 una pantalla indicando cuál falta y cómo obtenerla. Vite lee `.env` solo al
@@ -71,32 +73,53 @@ está preparada para un mapa de ese tipo.
 
 **Google Maps Platform no tiene tope duro de facturación.** Las alertas de
 presupuesto avisan por correo, pero **no cortan el servicio**: una clave
-filtrada y abusada sigue generando cargos hasta que intervienes a mano. La
-clave viaja en el bundle del navegador y es públicamente visible por diseño, así
-que lo que la protege son las restricciones, no el secreto.
+filtrada y abusada sigue generando cargos hasta que intervienes a mano.
+
+**La clave queda expuesta en el bundle por diseño.** El navegador la necesita para
+cargar el mapa, así que cualquiera que abra la app puede leerla. Tenerla en `.env`
+o en los secrets del repositorio la mantiene fuera del código fuente, pero no la
+oculta a los visitantes. Lo que la protege son la restricción por referrer y las
+cuotas diarias.
 
 Haz estas tres cosas antes de dejar la app accesible:
 
 1. **Restringir por referrer HTTP.** En la clave, _Restricciones de aplicación >
-   Sitios web_, y añade solo tus orígenes (`http://localhost:5173/*` para
-   desarrollo y tu dominio de producción). Sin esto, cualquiera que copie la
+   Sitios web_, y añade solo tus orígenes: `http://localhost:5173/*` para
+   desarrollo y `https://davidserret.github.io/*` para la app publicada. Sin esto, cualquiera que copie la
    clave del bundle puede usarla con cargo a tu cuenta.
 2. **Restringir por API.** En _Restricciones de API_, limita la clave a Maps
    JavaScript API y Places API (New). Así una clave filtrada no da acceso al
    resto de servicios de tu proyecto.
 3. **Poner cuotas diarias por API.** En _APIs y servicios > Cuotas_, fija un
    límite de peticiones por día para cada API. Esto sí es un tope efectivo: al
-   alcanzarlo, las peticiones se rechazan en vez de seguir facturando. Es la
-   única protección real contra una factura desbocada.
+   alcanzarlo, las peticiones se rechazan en vez de seguir facturando. También
+   cubre lo que la restricción por referrer no puede: fuera de un navegador, el
+   referrer se falsifica.
 
 ## Instalar la app y usarla sin conexión
 
 El service worker solo se genera en el build de producción. Para probarlo en
-local, ejecuta `npm run build` y `npm run preview`, y abre http://localhost:4173.
-Añade ese origen a las restricciones de la clave si quieres que cargue el mapa.
+local, ejecuta `npm run build` y `npm run preview`, y abre
+http://localhost:4173/sinimaps/. Añade `http://localhost:4173/*` a las restricciones de la clave si quieres que cargue el mapa.
 
 Solo se cachean los ficheros propios de la app, nunca los tiles del mapa ni los
 datos de Places.
+
+## Despliegue
+
+Cada push a `main` pasa las comprobaciones, construye la app y la publica en
+GitHub Pages con `.github/workflows/deploy.yml`. Necesita esta configuración, una
+sola vez, en **Settings** del repositorio:
+
+1. **Pages > Build and deployment > Source**: elige **GitHub Actions**.
+2. **Secrets and variables > Actions > New repository secret**: crea
+   `VITE_GOOGLE_MAPS_API_KEY` y `VITE_GOOGLE_MAPS_MAP_ID`.
+
+La app se sirve desde `/sinimaps/`. Para publicarla en otra ruta, cambia `BASE`
+en `vite.config.ts`.
+
+El navegador guarda los datos por origen, así que la app publicada empieza vacía.
+Usa una copia de seguridad para llevarte los spots guardados en `localhost`.
 
 ## Copias de seguridad
 

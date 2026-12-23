@@ -19,7 +19,7 @@ createRoot(rootElement).render(
     <ErrorBoundary>
       {/* Los filtros viven en la query string, asi que la app entera necesita
           un router por debajo. */}
-      <BrowserRouter>
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
         <App />
       </BrowserRouter>
     </ErrorBoundary>
