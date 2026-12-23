@@ -2,8 +2,14 @@
 import { useMapsLibrary } from '@vis.gl/react-google-maps'
 import { useMemo } from 'react'
 
-import type { PlaceDetails, PlacesSearchSession } from './client'
-import { createSearchSession, fetchPlaceDetails, fetchPlaceLocation } from './client'
+import type { LatLngBox } from '../lib/geo'
+import type { PlaceCandidate, PlaceDetails, PlacesSearchSession } from './client'
+import {
+  createSearchSession,
+  fetchPlaceDetails,
+  fetchPlaceLocation,
+  searchPlacesByText,
+} from './client'
 import type { FetchLocation } from './coordsSweep'
 
 /**
@@ -50,5 +56,19 @@ export function usePlaceLocationFetcher(): FetchLocation | null {
       return null
     }
     return (placeId: string) => fetchPlaceLocation(places, placeId)
+  }, [places])
+}
+
+export type TextSearcher = (query: string, bias: LatLngBox) => Promise<PlaceCandidate[]>
+
+/** Busqueda por texto, para importar listas. `null` mientras carga Places. */
+export function useTextSearcher(): TextSearcher | null {
+  const places = useMapsLibrary('places')
+
+  return useMemo(() => {
+    if (places === null) {
+      return null
+    }
+    return (query: string, bias: LatLngBox) => searchPlacesByText(places, query, bias)
   }, [places])
 }

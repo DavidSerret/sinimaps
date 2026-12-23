@@ -18,6 +18,8 @@
  * ignora.
  */
 
+import type { LatLngBox } from '../lib/geo'
+
 /** Como ha fallado Places, para poder decirselo al usuario con precision. */
 export type PlacesErrorKind = 'offline' | 'network' | 'denied' | 'quota' | 'notFound' | 'unknown'
 
@@ -29,6 +31,17 @@ export class PlacesError extends Error {
     this.name = 'PlacesError'
     this.kind = kind
   }
+}
+
+/** Fallos que afectarian igual a cualquier otra peticion: insistir solo gasta cuota. */
+export function isServiceWideError(error: unknown): error is PlacesError {
+  return (
+    error instanceof PlacesError &&
+    (error.kind === 'offline' ||
+      error.kind === 'network' ||
+      error.kind === 'denied' ||
+      error.kind === 'quota')
+  )
 }
 
 /** Una sugerencia del autocompletado, ya aplanada para la UI. */
@@ -54,6 +67,14 @@ export interface ResolvedPlace {
   googleName: string
   /** `primaryType` de Google. Solo para preseleccionar categoria. */
   primaryType: string | null
+}
+
+/**
+ * Una coincidencia de la busqueda por texto. `address` ayuda a distinguirla de
+ * las demas en pantalla y, como `googleName`, no se guarda.
+ */
+export interface PlaceCandidate extends ResolvedPlace {
+  address: string
 }
 
 /**
@@ -104,6 +125,15 @@ const DETAIL_FIELDS = [
  * campos se facturan en un tramo mas barato que los de la ficha.
  */
 const LOCATION_FIELDS = ['id', 'location'] as const
+
+/** Lo justo para reconocer un sitio en la revision de una lista importada. */
+const SEARCH_FIELDS = ['id', 'displayName', 'formattedAddress', 'location', 'primaryType'] as const
+
+/**
+ * Coincidencias que se piden por linea. No abarata nada pedir menos, pero
+ * elegir entre veinte no es una revision.
+ */
+const MAX_CANDIDATES = 5
 
 /** Ancho de las miniaturas de la galeria. */
 export const PHOTO_THUMBNAIL_WIDTH = 400
@@ -324,6 +354,48 @@ export async function fetchPlaceLocation(
     }
 
     return { lat: location.lat(), lng: location.lng() }
+  } catch (error) {
+    throw classify(error)
+  }
+}
+
+/**
+ * Busca un sitio por su nombre, dando preferencia a la zona indicada.
+ *
+ * Es un sesgo y no un limite: un sitio muy conocido puede aparecer aunque este
+ * fuera. Cada llamada se factura entera, en un tramo mas caro que el del
+ * autocompletado, asi que solo debe usarse a peticion expresa del usuario.
+ */
+export async function searchPlacesByText(
+  places: google.maps.PlacesLibrary,
+  query: string,
+  bias: LatLngBox,
+): Promise<PlaceCandidate[]> {
+  try {
+    const { places: found } = await places.Place.searchByText({
+      textQuery: query,
+      fields: [...SEARCH_FIELDS],
+      locationBias: bias,
+      maxResultCount: MAX_CANDIDATES,
+    })
+
+    const candidates: PlaceCandidate[] = []
+    for (const place of found) {
+      const location = place.location
+      // Sin posicion no se puede guardar ni situar en el mapa.
+      if (location === null || location === undefined) {
+        continue
+      }
+      candidates.push({
+        placeId: place.id,
+        lat: location.lat(),
+        lng: location.lng(),
+        googleName: place.displayName ?? '',
+        primaryType: place.primaryType ?? null,
+        address: place.formattedAddress ?? '',
+      })
+    }
+    return candidates
   } catch (error) {
     throw classify(error)
   }

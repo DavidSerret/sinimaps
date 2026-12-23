@@ -170,6 +170,26 @@ Each search uses one session token, which groups its keystrokes and the final
 place lookup into a single billed session. A token is never reused after a place
 has been resolved.
 
+### Pasted lists use Text Search
+
+A list of names can be imported at once. Each line is one Text Search request, a
+more expensive tier than autocomplete, so the cost is bounded:
+
+- At most 25 lines per import, and repeated lines are searched only once.
+- Requests run one at a time, with a pause, and only when the user asks for them.
+- If the quota runs out or the connection fails, the search stops. Results already
+  received stay on screen, and only the missing lines are requested later.
+
+Searches are biased towards the area shown on the map, because short names match
+places across a whole region. It is a preference, not a limit. The area used is
+shown on screen.
+
+A line with several matches is never resolved automatically, not even when one
+looks obvious. Results are kept in memory for the review, and nothing is stored
+until the user saves. Only the `place_id` and coordinates come from Google; the
+name follows the deviation described below. Places that are already saved are
+marked and skipped.
+
 ## Known deviations
 
 ### A spot's `name` may match Google's
@@ -179,10 +199,14 @@ suggested by Google without changing it, the stored text is identical to
 Google's. **This departs from the rule against storing Places content, and is
 recorded here as a deviation, not as compliance.**
 
-To limit it, the name field starts empty. Google's name appears next to it as a
-suggestion that the user must explicitly accept or rewrite. It is never saved
-silently or used as a default value. Pre-filling the field would remove this
-safeguard.
+To limit it, Google's name is always presented as a suggestion that the user
+accepts or rewrites, and it is never saved silently:
+
+- When adding a single spot, the name field starts empty and Google's name appears
+  next to it, with a button to copy it. Pre-filling it would remove this safeguard.
+- When importing a list, accepting up to 25 names one by one is impractical. Each
+  row shows Google's name in an editable field labelled as Google's suggestion,
+  and pressing save on that review accepts it.
 
 ### Some expired coordinates cannot be refreshed
 

@@ -189,6 +189,33 @@ export async function createSpot(input: CreateSpotInput): Promise<Spot> {
 }
 
 /**
+ * Alta en lote. Omite los sitios que ya tenga guardados y los repetidos dentro
+ * del propio lote. Todo o nada: un fallo a medias no deja media lista guardada.
+ *
+ * @returns solo los spots creados.
+ */
+export async function createSpots(inputs: readonly CreateSpotInput[]): Promise<Spot[]> {
+  return db.transaction('rw', db.spots, async () => {
+    const existing = await db.spots
+      .where('googlePlaceId')
+      .anyOf(inputs.map((input) => input.googlePlaceId))
+      .toArray()
+    const taken = new Set(
+      existing.filter((row) => row.deletedAt === NOT_DELETED).map((row) => row.googlePlaceId),
+    )
+
+    const created: Spot[] = []
+    for (const input of inputs) {
+      if (!taken.has(input.googlePlaceId)) {
+        taken.add(input.googlePlaceId)
+        created.push(await createSpot(input))
+      }
+    }
+    return created
+  })
+}
+
+/**
  * Aplica cambios y refresca `updatedAt`.
  *
  * La marca la pone el repositorio, nunca el componente que llama.

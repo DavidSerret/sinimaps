@@ -7,10 +7,13 @@ export {
   createSearchSession,
   fetchPlaceDetails,
   fetchPlaceLocation,
+  isServiceWideError,
+  searchPlacesByText,
 } from './client'
 export type {
   OpeningPeriod,
   PlaceAttribution,
+  PlaceCandidate,
   PlaceDetails,
   PlacePhoto,
   PlaceSuggestion,
@@ -29,5 +32,10 @@ export { isOpenAt } from './openingHours'
 export { CoordsSweeper } from './CoordsSweeper'
 export { sweepStaleCoords } from './coordsSweep'
 export type { FetchLocation, SweepOptions, SweepResult } from './coordsSweep'
-export { usePlaceDetailsFetcher, usePlaceLocationFetcher, useSearchSessionFactory } from './hooks'
+export {
+  usePlaceDetailsFetcher,
+  usePlaceLocationFetcher,
+  useSearchSessionFactory,
+  useTextSearcher,
+} from './hooks'
 export { PRIMARY_TYPE_TO_CATEGORY, categoryForPrimaryType } from './typeMapping'

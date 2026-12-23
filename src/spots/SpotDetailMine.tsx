@@ -18,18 +18,11 @@ import { useCategories } from '../db/hooks'
 import { softDeleteSpot, updateSpot } from '../db/repositories/spots'
 import type { Spot } from '../db/types'
 import { CategoryIcon } from './CategoryIcon'
+import { parseTags } from './tags'
 
 interface SpotDetailMineProps {
   spot: Spot
   onDeleted: () => void
-}
-
-/** "playa, atardecer" -> ["playa", "atardecer"] */
-function parseTags(raw: string): string[] {
-  return raw
-    .split(',')
-    .map((tag) => tag.trim())
-    .filter((tag) => tag !== '')
 }
 
 /**

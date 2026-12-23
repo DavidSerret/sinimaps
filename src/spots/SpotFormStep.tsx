@@ -17,6 +17,7 @@ import { useState } from 'react'
 import { useCategories } from '../db/hooks'
 import type { ResolvedPlace } from '../places/client'
 import { categoryForPrimaryType } from '../places/typeMapping'
+import { parseTags } from './tags'
 
 export interface SpotFormValues {
   name: string
@@ -29,14 +30,6 @@ interface SpotFormStepProps {
   place: ResolvedPlace
   onSave: (values: SpotFormValues) => Promise<void>
   onBack: () => void
-}
-
-/** "playa, atardecer" -> ["playa", "atardecer"] */
-function parseTags(raw: string): string[] {
-  return raw
-    .split(',')
-    .map((tag) => tag.trim())
-    .filter((tag) => tag !== '')
 }
 
 export function SpotFormStep({ place, onSave, onBack }: SpotFormStepProps) {

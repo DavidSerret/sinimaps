@@ -8,6 +8,7 @@ import { MissingConfigScreen } from './map/MissingConfigScreen'
 import { readMapConfig } from './map/config'
 import { CoordsSweeper } from './places/CoordsSweeper'
 import { AddSpotFlow } from './spots/AddSpotFlow'
+import { ImportListFlow } from './spots/ImportListFlow'
 import { FilteredSpotsProvider } from './spots/FilteredSpotsProvider'
 import { SpotDetail } from './spots/SpotDetail'
 import { SpotsPanel } from './spots/SpotsPanel'
@@ -21,6 +22,7 @@ export default function App() {
   // Vive aqui porque lo abren dos sitios: el boton flotante y el estado vacio
   // de la lista.
   const [addingSpot, setAddingSpot] = useState(false)
+  const [importing, setImporting] = useState(false)
 
   if (!result.ok) {
     return <MissingConfigScreen missing={result.missing} />
@@ -39,10 +41,19 @@ export default function App() {
               <ConnectionBadge />
               <SpotsPanel
                 onAddSpot={() => {
+                  setImporting(false)
                   setAddingSpot(true)
                 }}
               />
-              <AddSpotFlow open={addingSpot} onOpenChange={setAddingSpot} />
+              <AddSpotFlow
+                open={addingSpot}
+                onOpenChange={setAddingSpot}
+                onImportList={() => {
+                  setAddingSpot(false)
+                  setImporting(true)
+                }}
+              />
+              <ImportListFlow open={importing} onOpenChange={setImporting} />
               {/* Se abre sola cuando hay seleccion, venga de la lista o del mapa. */}
               <SpotDetail />
             </div>

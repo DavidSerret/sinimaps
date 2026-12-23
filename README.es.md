@@ -96,6 +96,12 @@ Haz estas tres cosas antes de dejar la app accesible:
    cubre lo que la restricción por referrer no puede: fuera de un navegador, el
    referrer se falsifica.
 
+## Añadir varios spots a la vez
+
+**Añadir > Pega una lista** admite hasta 25 nombres de sitios, uno por línea, y
+busca cada uno cerca de la zona que muestra el mapa. No se guarda nada hasta que
+se revisan los resultados. Cada línea es una petición facturada de Text Search.
+
 ## Instalar la app y usarla sin conexión
 
 El service worker solo se genera en el build de producción. Para probarlo en

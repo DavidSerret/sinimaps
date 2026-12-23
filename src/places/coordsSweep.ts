@@ -15,7 +15,8 @@ import {
   markPlaceMissing,
   refreshCoordinatesIfStale,
 } from '../db/repositories/spots'
-import { PlacesError } from './client'
+import { wait } from '../lib/wait'
+import { PlacesError, isServiceWideError } from './client'
 
 /** Pausa entre una peticion y la siguiente. */
 const PAUSE_MS = 500
@@ -32,22 +33,6 @@ export interface SweepResult {
   missing: number
   /** Fallos sueltos. Se reintentan en el siguiente arranque. */
   failed: number
-}
-
-function wait(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-}
-
-/** Fallos que afectarian igual a todos los demas: insistir solo gasta cuota. */
-function affectsEveryPlace(error: PlacesError): boolean {
-  return (
-    error.kind === 'offline' ||
-    error.kind === 'network' ||
-    error.kind === 'denied' ||
-    error.kind === 'quota'
-  )
 }
 
 export async function sweepStaleCoords(
@@ -84,7 +69,7 @@ export async function sweepStaleCoords(
       }
 
       result.failed += 1
-      if (error instanceof PlacesError && affectsEveryPlace(error)) {
+      if (isServiceWideError(error)) {
         break
       }
     }

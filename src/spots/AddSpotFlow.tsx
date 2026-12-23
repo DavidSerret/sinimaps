@@ -10,7 +10,7 @@
  * El estado de apertura lo controla App porque el estado vacio de la lista
  * tambien tiene que poder abrirlo.
  */
-import { LoaderCircle, Plus, X } from 'lucide-react'
+import { ListPlus, LoaderCircle, Plus, X } from 'lucide-react'
 import { useCallback, useState } from 'react'
 
 import { createSpot } from '../db/repositories/spots'
@@ -26,9 +26,10 @@ type Stage = { kind: 'search' } | { kind: 'resolving' } | { kind: 'form'; place:
 interface AddSpotPanelProps {
   makeSession: () => PlacesSearchSession
   onClose: () => void
+  onImportList: (() => void) | undefined
 }
 
-function AddSpotPanel({ makeSession, onClose }: AddSpotPanelProps) {
+function AddSpotPanel({ makeSession, onClose, onImportList }: AddSpotPanelProps) {
   // Una sesion por montaje del panel, creada una sola vez.
   const [session] = useState<PlacesSearchSession>(makeSession)
 
@@ -108,6 +109,17 @@ function AddSpotPanel({ makeSession, onClose }: AddSpotPanelProps) {
         <PlaceSearchStep suggest={suggest} onSelect={handleSelect} externalError={error} />
       )}
 
+      {stage.kind === 'search' && onImportList !== undefined && (
+        <button
+          type="button"
+          onClick={onImportList}
+          className="flex shrink-0 items-center justify-center gap-2 border-t border-slate-200 p-3 text-sm font-medium text-sky-700 hover:bg-sky-50"
+        >
+          <ListPlus aria-hidden className="size-4" />
+          ¿Tienes varios? Pega una lista
+        </button>
+      )}
+
       {stage.kind === 'resolving' && (
         <p className="flex items-center gap-2 p-4 text-sm text-slate-500">
           <LoaderCircle aria-hidden className="size-4 animate-spin" />
@@ -129,9 +141,11 @@ function AddSpotPanel({ makeSession, onClose }: AddSpotPanelProps) {
 interface AddSpotFlowProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Abre el importador de listas. */
+  onImportList?: () => void
 }
 
-export function AddSpotFlow({ open, onOpenChange }: AddSpotFlowProps) {
+export function AddSpotFlow({ open, onOpenChange, onImportList }: AddSpotFlowProps) {
   const makeSession = useSearchSessionFactory()
 
   const close = useCallback(() => {
@@ -156,5 +170,5 @@ export function AddSpotFlow({ open, onOpenChange }: AddSpotFlowProps) {
     )
   }
 
-  return <AddSpotPanel makeSession={makeSession} onClose={close} />
+  return <AddSpotPanel makeSession={makeSession} onClose={close} onImportList={onImportList} />
 }
