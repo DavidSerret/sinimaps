@@ -1,139 +1,139 @@
+**English** · [Español](README.es.md)
+
 # SiniMaps
 
-Web app personal para guardar y consultar spots de viaje sobre un mapa mundial,
-empezando por Kuala Lumpur. Uso individual, sin cuentas ni colaboración.
+A personal web app for saving and revisiting travel spots on a world map,
+starting with Kuala Lumpur. Built for a single user, with no accounts or
+collaboration. The app's interface is in Spanish.
 
-## Requisitos
+The constraints and design decisions behind it are documented in
+[DECISIONS.md](DECISIONS.md).
 
-- Node.js 20 o superior (probado con 24 LTS)
-- Una cuenta de Google Cloud con facturación activada
-- Una clave de API y un Map ID vectorial (ver más abajo)
+## Requirements
 
-## Puesta en marcha
+- Node.js 24.15 or later within 24.x (22.22.2+ within 22.x, and 26+, also work)
+- A Google Cloud account with billing enabled
+- An API key and a vector Map ID (see below)
+
+## Getting started
 
 ```bash
-# 1. Instalar dependencias
+# 1. Install dependencies
 npm install
 
-# 2. Configurar las variables de entorno
+# 2. Set up the environment variables
 cp .env.example .env
-#    Edita .env y rellena VITE_GOOGLE_MAPS_API_KEY y VITE_GOOGLE_MAPS_MAP_ID
+#    Edit .env and fill in VITE_GOOGLE_MAPS_API_KEY and VITE_GOOGLE_MAPS_MAP_ID
 
-# 3. Levantar el entorno de desarrollo
+# 3. Start the development server
 npm run dev
 ```
 
-El servidor de desarrollo queda en http://localhost:5173.
+The development server runs at http://localhost:5173.
 
-Si falta alguna de las dos variables, la app no intenta pintar el mapa: muestra
-una pantalla indicando cuál falta y cómo obtenerla. Vite lee `.env` solo al
-arrancar, así que hay que reiniciar `npm run dev` tras editarlo.
+If either variable is missing, the app does not try to draw the map. It shows a
+screen explaining which one is missing and how to get it. Vite only reads `.env`
+at startup, so restart `npm run dev` after editing it.
 
-> `.env` está en `.gitignore` y nunca debe subirse al repositorio.
+> `.env` is listed in `.gitignore` and must never be committed.
 
-## Configuración de Google Cloud
+## Google Cloud setup
 
-### 1. Habilitar las APIs
+### 1. Enable the APIs
 
-En **APIs y servicios > Biblioteca**, habilita:
+Under **APIs & Services > Library**, enable:
 
-- **Maps JavaScript API** — renderiza el mapa.
-- **Places API (New)** — búsqueda de lugares y Place Details.
+- **Maps JavaScript API**: renders the map.
+- **Places API (New)**: place search and Place Details.
 
-### 2. Crear la clave de API
+### 2. Create the API key
 
-En **APIs y servicios > Credenciales > Crear credenciales > Clave de API**. El
-valor va en `VITE_GOOGLE_MAPS_API_KEY`.
+Go to **APIs & Services > Credentials > Create credentials > API key**. The value
+goes in `VITE_GOOGLE_MAPS_API_KEY`.
 
-### 3. Crear el Map ID vectorial
+### 3. Create the vector Map ID
 
-En **Google Maps Platform > Estilos de mapa > Crear ID de mapa**:
+Go to **Google Maps Platform > Map Management > Create map ID**:
 
-- Tipo de mapa: **JavaScript**
-- Renderización: **Vectorial**
+- Map type: **JavaScript**
+- Rendering: **Vector**
 
-El identificador resultante va en `VITE_GOOGLE_MAPS_MAP_ID`. Tiene que ser
-vectorial: los marcadores avanzados (`AdvancedMarker`) no funcionan sobre un
-mapa raster, y son los que usará la app para pintar los spots.
+The resulting ID goes in `VITE_GOOGLE_MAPS_MAP_ID`. The app uses advanced markers
+(`AdvancedMarker`) to draw the spots and is set up for a vector map.
 
-### ⚠️ Protege la clave antes de usarla
+### Protect the key before using it
 
-**Google Maps Platform no tiene tope duro de facturación.** Las alertas de
-presupuesto avisan por correo, pero **no cortan el servicio**: una clave
-filtrada y abusada sigue generando cargos hasta que intervienes a mano. La
-clave viaja en el bundle del navegador y es públicamente visible por diseño, así
-que lo que la protege son las restricciones, no el secreto.
+**Google Maps Platform has no hard billing cap.** Budget alerts send an email but
+**do not stop the service**: a leaked and abused key keeps generating charges
+until you step in. The key ships in the browser bundle and is publicly visible by
+design, so what protects it is its restrictions, not secrecy.
 
-Haz estas tres cosas antes de dejar la app accesible:
+Do these three things before making the app reachable:
 
-1. **Restringir por referrer HTTP.** En la clave, _Restricciones de aplicación >
-   Sitios web_, y añade solo tus orígenes (`http://localhost:5173/*` para
-   desarrollo y tu dominio de producción). Sin esto, cualquiera que copie la
-   clave del bundle puede usarla con cargo a tu cuenta.
-2. **Restringir por API.** En _Restricciones de API_, limita la clave a Maps
-   JavaScript API y Places API (New). Así una clave filtrada no da acceso al
-   resto de servicios de tu proyecto.
-3. **Poner cuotas diarias por API.** En _APIs y servicios > Cuotas_, fija un
-   límite de peticiones por día para cada API. Esto sí es un tope efectivo: al
-   alcanzarlo, las peticiones se rechazan en vez de seguir facturando. Es la
-   única protección real contra una factura desbocada.
+1. **Restrict by HTTP referrer.** In the key's _Application restrictions >
+   Websites_, add only your own origins (`http://localhost:5173/*` for
+   development, plus your production domain). Without this, anyone who copies the
+   key from the bundle can use it at your expense.
+2. **Restrict by API.** Under _API restrictions_, limit the key to Maps
+   JavaScript API and Places API (New), so that a leaked key gives no access to
+   the other services in your project.
+3. **Set daily quotas for each API.** Under _APIs & Services > Quotas_, set a
+   daily request limit for each API. This one is an effective cap: once it is
+   reached, requests are rejected instead of billed.
 
-## Base de datos local
+## Local database
 
-### Hay que borrarla una vez
+### Databases created by early versions
 
-Las categorías por defecto pasaron a tener **ids fijos** en el código, para que
-sean idénticas en todos los dispositivos cuando exista sincronización. La
-semilla se aplica desde el evento `populate` de Dexie, que solo corre al crear
-la base: una base ya existente conserva las categorías con los ids aleatorios
-anteriores.
+The default categories now have **fixed ids** in the code, so that they are
+identical on every device if sync is ever added. They are only created together
+with the database, so a database from before that change keeps its old random ids.
 
-Si abriste la app antes de ese cambio, borra la base una vez desde la consola
-del navegador y recarga:
+If you opened the app before then, delete the database once from the browser
+console and reload. **This erases every spot saved in that browser.**
 
 ```js
 indexedDB.deleteDatabase('sinimaps')
 ```
 
-Al recargar, las categorías se vuelven a sembrar con los ids constantes. Es un
-paso puntual: no hay migración de esquema porque todavía no hay datos reales
-que preservar.
-
 ## Scripts
 
-| Script                 | Qué hace                                        |
-| ---------------------- | ----------------------------------------------- |
-| `npm run dev`          | Servidor de desarrollo con recarga en caliente  |
-| `npm run build`        | Comprueba tipos y genera el build de producción |
-| `npm run preview`      | Sirve en local el build de producción           |
-| `npm run test`         | Ejecuta los tests una vez                       |
-| `npm run test:watch`   | Tests en modo watch                             |
-| `npm run typecheck`    | Solo comprobación de tipos                      |
-| `npm run lint`         | ESLint sobre todo el proyecto                   |
-| `npm run lint:fix`     | ESLint aplicando correcciones automáticas       |
-| `npm run format`       | Formatea con Prettier                           |
-| `npm run format:check` | Comprueba el formato sin escribir               |
+| Script                 | What it does                                 |
+| ---------------------- | -------------------------------------------- |
+| `npm run dev`          | Development server with hot reload           |
+| `npm run build`        | Type-checks and creates the production build |
+| `npm run preview`      | Serves the production build locally          |
+| `npm run test`         | Runs the tests once                          |
+| `npm run test:watch`   | Runs the tests in watch mode                 |
+| `npm run typecheck`    | Type-checks only                             |
+| `npm run lint`         | Runs ESLint on the whole project             |
+| `npm run lint:fix`     | Runs ESLint and applies automatic fixes      |
+| `npm run format`       | Formats the code with Prettier               |
+| `npm run format:check` | Checks formatting without writing            |
 
-## Estructura
+## Structure
 
 ```
 src/
-  db/       esquema Dexie y repositorios (único acceso a IndexedDB)
-  map/      componentes de mapa
-  spots/    UI de spots
-  places/   cliente de Google Places
-  lib/      utilidades
+  db/       Dexie schema and repositories (the only access to IndexedDB)
+  map/      map components
+  spots/    spot UI
+  places/   Google Places client
+  lib/      utilities
 ```
 
 ## Stack
 
-Vite · React 18 · TypeScript estricto · Tailwind CSS v4 · Dexie (IndexedDB) ·
-Google Maps JavaScript API vía `@vis.gl/react-google-maps`.
+Vite · React 18 · strict TypeScript · Tailwind CSS v4 · Dexie (IndexedDB) ·
+Google Maps JavaScript API through `@vis.gl/react-google-maps`.
 
-## Datos de Google Places
+## Google Places data
 
-De los resultados de Places solo se persisten en la base de datos local el
-`place_id` (indefinidamente) y las coordenadas (máximo 30 días). El nombre,
-la dirección, las fotos, los horarios y las valoraciones se piden **en vivo** a
-Place Details al renderizar y no se guardan nunca. Los datos de Places se
-muestran siempre sobre un mapa de Google y con la atribución requerida.
+Of the data returned by Places, the app is designed to store only the `place_id`
+and the coordinates. Addresses, photos, opening hours and ratings are requested
+**live** from Place Details and never stored. Places data is always shown
+alongside a Google map, with the required attribution.
+
+[DECISIONS.md](DECISIONS.md#google-places-data-restriction) has the full rules
+and the [known deviations](DECISIONS.md#known-deviations), which affect spot names
+and the 30-day limit on coordinates.

@@ -5,7 +5,7 @@
  *
  * El input arranca VACIO. El nombre que devuelve Google se muestra al lado como
  * sugerencia, con un boton para copiarlo, pero nunca se escribe solo en el
- * campo. Esta en la seccion "Decisiones y desviaciones conocidas" de DECISIONS.md:
+ * campo. Esta en la seccion "Known deviations" de DECISIONS.md:
  * `name` es una desviacion consciente de la regla de no persistir contenido de
  * Places, y la mitigacion acordada es exactamente esta, que el valor no se
  * guarde nunca de forma invisible. Si alguien "arregla" esto rellenando el
