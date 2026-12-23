@@ -11,6 +11,8 @@
  */
 import { Plus } from 'lucide-react'
 
+import { BackupControls } from '../backup/BackupControls'
+import { useConnectivity } from '../connectivity/connectivityContext'
 import { FilterBar } from './FilterBar'
 import { SpotBottomSheet } from './SpotBottomSheet'
 import { SpotList } from './SpotList'
@@ -20,13 +22,17 @@ interface SpotsPanelProps {
 }
 
 export function SpotsPanel({ onAddSpot }: SpotsPanelProps) {
+  const { google } = useConnectivity()
+
   return (
     <SpotBottomSheet
       actions={
         <button
           type="button"
           onClick={onAddSpot}
-          className="flex items-center gap-1.5 rounded-full bg-sky-600 py-1.5 pr-3 pl-2.5 text-sm font-medium text-white shadow-md hover:bg-sky-700"
+          // Para dar de alta hay que buscar en Google.
+          disabled={google === 'failed'}
+          className="flex items-center gap-1.5 rounded-full bg-sky-600 py-1.5 pr-3 pl-2.5 text-sm font-medium text-white shadow-md hover:bg-sky-700 disabled:bg-slate-400"
         >
           <Plus aria-hidden className="size-4" />
           Añadir
@@ -44,6 +50,7 @@ export function SpotsPanel({ onAddSpot }: SpotsPanelProps) {
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <SpotList onAddSpot={onAddSpot} />
+        <BackupControls />
       </div>
     </SpotBottomSheet>
   )

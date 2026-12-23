@@ -13,8 +13,16 @@
  */
 import { NOT_DELETED } from './constants'
 import type { CategoryRow } from './rows'
-import { now } from './support'
-import type { Uuid } from './types'
+import type { Timestamp, Uuid } from './types'
+
+/**
+ * Fecha fija de la semilla, anterior a cualquier dato real.
+ *
+ * No puede ser "ahora": al importar una copia gana el `updatedAt` mas alto, y
+ * en un navegador recien estrenado las categorias por defecto serian mas nuevas
+ * que las de la copia y descartarian los cambios hechos en ellas.
+ */
+export const SEED_TIMESTAMP: Timestamp = Date.UTC(2026, 0, 1)
 
 export const CATEGORY_ID_RESTAURANTE: Uuid = 'eee7e0b3-d355-4b4d-afaf-50518abf641a'
 export const CATEGORY_ID_CAFE: Uuid = '94798877-946f-4198-a2e1-842665033f95'
@@ -47,7 +55,7 @@ export const DEFAULT_CATEGORIES: readonly CategorySeed[] = [
 ]
 
 /** Construye las filas de la semilla, con `sortOrder` segun su posicion. */
-export function buildSeedCategoryRows(timestamp = now()): CategoryRow[] {
+export function buildSeedCategoryRows(timestamp = SEED_TIMESTAMP): CategoryRow[] {
   return DEFAULT_CATEGORIES.map((seed, index) => ({
     id: seed.id,
     label: seed.label,

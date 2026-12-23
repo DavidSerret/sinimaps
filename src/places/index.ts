@@ -6,6 +6,7 @@ export {
   PlacesError,
   createSearchSession,
   fetchPlaceDetails,
+  fetchPlaceLocation,
 } from './client'
 export type {
   OpeningPeriod,
@@ -25,5 +26,8 @@ export {
 } from './detailsCache'
 export { getOrFetchDetails } from './detailsCache'
 export { isOpenAt } from './openingHours'
-export { useSearchSessionFactory, usePlaceDetailsFetcher } from './hooks'
+export { CoordsSweeper } from './CoordsSweeper'
+export { sweepStaleCoords } from './coordsSweep'
+export type { FetchLocation, SweepOptions, SweepResult } from './coordsSweep'
+export { usePlaceDetailsFetcher, usePlaceLocationFetcher, useSearchSessionFactory } from './hooks'
 export { PRIMARY_TYPE_TO_CATEGORY, categoryForPrimaryType } from './typeMapping'

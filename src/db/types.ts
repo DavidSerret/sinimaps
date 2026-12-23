@@ -42,6 +42,13 @@ export interface Spot extends Syncable {
   lng: number
   /** Cuando se obtuvieron las coordenadas. Caducan a los 30 dias. */
   coordsFetchedAt: Timestamp
+  /**
+   * Cuando se comprobo que Google ya no reconoce `googlePlaceId`, o `null`.
+   *
+   * No es contenido de Places: es una anotacion propia sobre un identificador
+   * que ha dejado de resolver. Se borra sola si el sitio vuelve a responder.
+   */
+  placeMissingSince: Timestamp | null
   /** Copia editable del usuario, no el nombre devuelto por Places. */
   name: string
   categoryId: Uuid

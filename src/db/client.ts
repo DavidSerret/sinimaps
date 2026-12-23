@@ -58,6 +58,16 @@ export class SiniMapsDatabase extends Dexie {
       ].join(', '),
     })
 
+    // `placeMissingSince` no se indexa: admite null y solo se lee junto al spot.
+    this.version(2).upgrade((tx) =>
+      tx
+        .table<SpotRow, string>('spots')
+        .toCollection()
+        .modify((row) => {
+          row.placeMissingSince = null
+        }),
+    )
+
     // Solo se dispara al crear la base por primera vez.
     this.on('populate', (tx) => {
       void tx.table<CategoryRow, string>('categories').bulkAdd(buildSeedCategoryRows())

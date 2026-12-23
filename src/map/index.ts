@@ -1,5 +1,6 @@
 /** Componentes y utilidades del mapa. */
 export { MapView } from './MapView'
+export { MapUnavailable } from './MapUnavailable'
 export { MissingConfigScreen } from './MissingConfigScreen'
 export { GeolocateButton } from './GeolocateButton'
 export { SpotMarkers } from './SpotMarkers'

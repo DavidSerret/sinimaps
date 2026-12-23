@@ -99,6 +99,12 @@ const DETAIL_FIELDS = [
   'location',
 ] as const
 
+/**
+ * Lo que pide el barrido de coordenadas caducadas. No anadir nada: estos dos
+ * campos se facturan en un tramo mas barato que los de la ficha.
+ */
+const LOCATION_FIELDS = ['id', 'location'] as const
+
 /** Ancho de las miniaturas de la galeria. */
 export const PHOTO_THUMBNAIL_WIDTH = 400
 
@@ -203,7 +209,11 @@ function classify(error: unknown): PlacesError {
     )
   }
 
-  if (message.includes('not_found') || message.includes('not found')) {
+  if (
+    message.includes('not_found') ||
+    message.includes('not found') ||
+    message.includes('no longer valid')
+  ) {
     return new PlacesError('notFound', 'Google ya no encuentra ese sitio.', { cause: error })
   }
 
@@ -292,6 +302,31 @@ export function createSearchSession(places: google.maps.PlacesLibrary): PlacesSe
   }
 
   return { suggest, resolve }
+}
+
+/**
+ * Pide solo las coordenadas de un sitio, para refrescar las caducadas.
+ *
+ * Lanza `PlacesError` con `notFound` unicamente si Google dice que el sitio no
+ * existe. Una respuesta sin coordenadas es otra cosa y no debe confundirse.
+ */
+export async function fetchPlaceLocation(
+  places: google.maps.PlacesLibrary,
+  placeId: string,
+): Promise<{ lat: number; lng: number }> {
+  try {
+    const requested = new places.Place({ id: placeId })
+    const { place } = await requested.fetchFields({ fields: [...LOCATION_FIELDS] })
+
+    const location = place.location
+    if (location === null || location === undefined) {
+      throw new PlacesError('unknown', 'Google no ha devuelto coordenadas para ese sitio.')
+    }
+
+    return { lat: location.lat(), lng: location.lng() }
+  } catch (error) {
+    throw classify(error)
+  }
 }
 
 /** Convierte un punto de apertura de Google a minutos desde medianoche. */

@@ -1,3 +1,4 @@
+import Dexie from 'dexie'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { db } from './client'
@@ -280,5 +281,30 @@ describe('refresco de coordenadas caducadas', () => {
     const aged = await getSpot(created.id)
 
     expect(await refreshCoordinatesIfStale(aged as Spot, { lat: 9, lng: 9 })).toBe(false)
+  })
+})
+
+describe('migraciones', () => {
+  it('una base de la version 1 conserva sus spots y gana placeMissingSince', async () => {
+    const created = await createSampleSpot()
+    const row = await db.spots.get(created.id)
+    const { placeMissingSince: _added, ...oldRow } = row ?? { placeMissingSince: null }
+    await db.delete()
+
+    // La base tal y como la dejaba la version anterior.
+    const old = new Dexie(db.name)
+    old.version(1).stores({
+      spots: 'id, coordsFetchedAt, [deletedAt+updatedAt]',
+      categories: 'id, sortOrder',
+      photos: 'id',
+      trips: 'id',
+      tripStops: 'id',
+    })
+    await old.table('spots').add(oldRow)
+    old.close()
+
+    await db.open()
+
+    expect(await db.spots.get(created.id)).toEqual({ ...oldRow, placeMissingSince: null })
   })
 })

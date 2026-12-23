@@ -25,13 +25,16 @@ SiniMaps applies them as follows, across the whole codebase.
 - Live data is requested from Place Details when a spot's detail panel is
   opened. It is kept in memory only and is gone after a page reload. It must not
   be moved to IndexedDB, `localStorage`, `sessionStorage` or a service worker
-  cache.
+  cache. The same applies to map tiles.
 - Markers and the spot list never call Places. They are drawn entirely from the
   user's own data.
 - Places data is shown only alongside a Google map, never another provider's,
   and always with the required attribution visible, including photo authors.
-- Coordinates must be refreshed or removed once they are 30 days old. This is
-  only partly implemented; see [Known deviations](#known-deviations).
+- Coordinates are refreshed once they are 30 days old. See
+  [Expired coordinates are swept at startup](#expired-coordinates-are-swept-at-startup)
+  and its [remaining gaps](#some-expired-coordinates-cannot-be-refreshed).
+- Without a map, the list shows each spot's coordinates as text, with Google's
+  attribution. This is the one case in which they appear without a Google map.
 
 **Adding a stored field.** Any new field must be checked against this section
 first. If it comes from Places and is neither the `place_id` nor the
@@ -87,7 +90,49 @@ can be renamed.
 The map and the list share a single filtered query, so they cannot show
 different sets of spots.
 
+### Offline use
+
+The app is an installable PWA. Its service worker caches only the app's own
+files, so it opens without a connection and spots, notes and positions can be
+read from the list. There is deliberately no runtime caching: nothing from
+Google, neither tiles nor Place Details, may be added to it.
+
+A new version waits until the app is closed instead of reloading the page, which
+could discard a note being written.
+
+An indicator over the map shows whether the view is complete, offline, or online
+without Google Maps.
+
+### Backups
+
+The data lives in a single browser, so exporting it to a file is the only
+backup. The JSON file holds every table, including soft-deleted records.
+
+- An import is validated in full with `zod` before anything is written, and runs
+  in a single transaction. A damaged or altered file changes nothing.
+- Unknown fields are rejected, so Places content cannot enter through a file.
+- When an id exists on both sides, the record with the higher `updatedAt` wins.
+  A tie keeps the local one. A sync would need the same rule.
+- Automatic coordinate refreshes do not change `updatedAt`, or they could win
+  over a note edited elsewhere. For the same reason, the default categories
+  carry a fixed past date, so a new browser's copies never win over edited ones.
+- Coordinates keep their original date in the file, so expired ones are
+  refreshed at the next startup after an import.
+
 ## Implementation decisions
+
+### Expired coordinates are swept at startup
+
+When the app starts with a connection, it looks for coordinates older than 30
+days and requests them again, one at a time and with a pause in between. It asks
+for `id` and `location` only, the cheapest fields that serve the purpose.
+Soft-deleted spots are included, because their coordinates are still on disk.
+Opening a spot's detail panel also refreshes its coordinates if they have expired.
+
+If Google no longer recognises a place, the spot is kept and marked with
+`placeMissingSince`, and its detail panel says so. The mark is the app's own note
+about an id that no longer resolves, not Places content. Marked spots are not
+requested again by the sweep.
 
 ### Numeric sentinels on disk
 
@@ -139,13 +184,16 @@ suggestion that the user must explicitly accept or rewrite. It is never saved
 silently or used as a default value. Pre-filling the field would remove this
 safeguard.
 
-### Expired coordinates are not purged
+### Some expired coordinates cannot be refreshed
 
-Coordinates older than 30 days are refreshed when the spot's detail panel is
-opened and Places responds. There is no process that finds and removes expired
-coordinates, so those of a spot that is not opened stay stored beyond the limit.
-**The 30-day rule is therefore not fully met.** A purge or a scheduled refresh is
-still pending.
+The startup sweep refreshes expired coordinates, but nothing deletes them. They
+can stay stored beyond 30 days in these cases:
+
+- Google no longer recognises the place. The last known position is kept, because
+  it cannot be recovered once deleted.
+- The app is not opened, or has no connection, when the limit is reached. They are
+  refreshed the next time it starts with a connection.
+- They are in an exported file, which the app cannot update.
 
 ### One class component
 

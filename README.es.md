@@ -6,6 +6,10 @@ Web app personal para guardar y consultar spots de viaje sobre un mapa mundial,
 empezando por Kuala Lumpur. Uso individual, sin cuentas ni colaboración.
 La interfaz de la app está en español.
 
+Se puede instalar como aplicación y abrir sin conexión: los spots guardados, sus
+notas y sus posiciones siguen disponibles en la lista, mientras que el mapa y los
+datos de Google necesitan red.
+
 Las restricciones y decisiones de diseño están documentadas en
 [DECISIONS.md](DECISIONS.md) (en inglés).
 
@@ -85,6 +89,22 @@ Haz estas tres cosas antes de dejar la app accesible:
    alcanzarlo, las peticiones se rechazan en vez de seguir facturando. Es la
    única protección real contra una factura desbocada.
 
+## Instalar la app y usarla sin conexión
+
+El service worker solo se genera en el build de producción. Para probarlo en
+local, ejecuta `npm run build` y `npm run preview`, y abre http://localhost:4173.
+Añade ese origen a las restricciones de la clave si quieres que cargue el mapa.
+
+Solo se cachean los ficheros propios de la app, nunca los tiles del mapa ni los
+datos de Places.
+
+## Copias de seguridad
+
+Todos los datos viven en un solo navegador. La sección **Copia de seguridad**,
+bajo la lista, exporta todo a un fichero JSON y lo vuelve a importar. Al importar
+se fusiona: de cada registro se conserva la versión editada más recientemente. Un
+fichero dañado o modificado se rechaza sin cambiar nada.
+
 ## Base de datos local
 
 ### Hay que borrarla una vez
@@ -124,16 +144,18 @@ Al recargar, las categorías se vuelven a sembrar con los ids constantes.
 
 ```
 src/
-  db/       esquema Dexie y repositorios (único acceso a IndexedDB)
-  map/      componentes de mapa
-  spots/    UI de spots
-  places/   cliente de Google Places
-  lib/      utilidades
+  db/            esquema Dexie y repositorios (único acceso a IndexedDB)
+  map/           componentes de mapa
+  spots/         UI de spots
+  places/        cliente de Google Places y barrido de coordenadas
+  backup/        exportar e importar
+  connectivity/  estado de la conexión
+  lib/           utilidades
 ```
 
 ## Stack
 
-Vite · React 18 · TypeScript estricto · Tailwind CSS v4 · Dexie (IndexedDB) ·
+Vite · React 18 · TypeScript estricto · Tailwind CSS v4 · Dexie (IndexedDB) · zod ·
 Google Maps JavaScript API vía `@vis.gl/react-google-maps`.
 
 ## Datos de Google Places
@@ -146,4 +168,5 @@ atribución requerida.
 
 [DECISIONS.md](DECISIONS.md#google-places-data-restriction) recoge las reglas
 completas y las [desviaciones conocidas](DECISIONS.md#known-deviations), que
-afectan al nombre de los spots y al límite de 30 días de las coordenadas.
+afectan al nombre de los spots y, en unos pocos casos, al límite de 30 días de
+las coordenadas.

@@ -1,9 +1,12 @@
 import { APIProvider } from '@vis.gl/react-google-maps'
 import { useState } from 'react'
 
+import { ConnectionBadge } from './connectivity/ConnectionBadge'
+import { ConnectivityProvider } from './connectivity/ConnectivityProvider'
 import { MapView } from './map/MapView'
 import { MissingConfigScreen } from './map/MissingConfigScreen'
 import { readMapConfig } from './map/config'
+import { CoordsSweeper } from './places/CoordsSweeper'
 import { AddSpotFlow } from './spots/AddSpotFlow'
 import { FilteredSpotsProvider } from './spots/FilteredSpotsProvider'
 import { SpotDetail } from './spots/SpotDetail'
@@ -25,23 +28,27 @@ export default function App() {
 
   return (
     <APIProvider apiKey={result.config.apiKey} libraries={GOOGLE_MAPS_LIBRARIES}>
-      <SpotSelectionProvider>
-        {/* Va por dentro de la seleccion: al filtrar necesita poder deseleccionar
-            un spot que deje de verse. */}
-        <FilteredSpotsProvider>
-          <div className="relative h-dvh w-full overflow-hidden">
-            <MapView mapId={result.config.mapId} />
-            <SpotsPanel
-              onAddSpot={() => {
-                setAddingSpot(true)
-              }}
-            />
-            <AddSpotFlow open={addingSpot} onOpenChange={setAddingSpot} />
-            {/* Se abre sola cuando hay seleccion, venga de la lista o del mapa. */}
-            <SpotDetail />
-          </div>
-        </FilteredSpotsProvider>
-      </SpotSelectionProvider>
+      <ConnectivityProvider>
+        <CoordsSweeper />
+        <SpotSelectionProvider>
+          {/* Va por dentro de la seleccion: al filtrar necesita poder deseleccionar
+              un spot que deje de verse. */}
+          <FilteredSpotsProvider>
+            <div className="relative h-dvh w-full overflow-hidden">
+              <MapView mapId={result.config.mapId} />
+              <ConnectionBadge />
+              <SpotsPanel
+                onAddSpot={() => {
+                  setAddingSpot(true)
+                }}
+              />
+              <AddSpotFlow open={addingSpot} onOpenChange={setAddingSpot} />
+              {/* Se abre sola cuando hay seleccion, venga de la lista o del mapa. */}
+              <SpotDetail />
+            </div>
+          </FilteredSpotsProvider>
+        </SpotSelectionProvider>
+      </ConnectivityProvider>
     </APIProvider>
   )
 }

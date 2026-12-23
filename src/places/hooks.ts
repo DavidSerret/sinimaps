@@ -3,7 +3,8 @@ import { useMapsLibrary } from '@vis.gl/react-google-maps'
 import { useMemo } from 'react'
 
 import type { PlaceDetails, PlacesSearchSession } from './client'
-import { createSearchSession, fetchPlaceDetails } from './client'
+import { createSearchSession, fetchPlaceDetails, fetchPlaceLocation } from './client'
+import type { FetchLocation } from './coordsSweep'
 
 /**
  * Devuelve una fabrica de sesiones de busqueda, o `null` mientras la libreria
@@ -37,5 +38,17 @@ export function usePlaceDetailsFetcher(): ((placeId: string) => Promise<PlaceDet
       return null
     }
     return (placeId: string) => fetchPlaceDetails(places, placeId)
+  }, [places])
+}
+
+/** Como `usePlaceDetailsFetcher`, pero pide solo las coordenadas. */
+export function usePlaceLocationFetcher(): FetchLocation | null {
+  const places = useMapsLibrary('places')
+
+  return useMemo(() => {
+    if (places === null) {
+      return null
+    }
+    return (placeId: string) => fetchPlaceLocation(places, placeId)
   }, [places])
 }

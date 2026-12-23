@@ -11,8 +11,9 @@ export const NOT_DELETED = 0
 /**
  * Antiguedad maxima de las coordenadas cacheadas: 30 dias.
  *
- * Lo exige la restriccion de Google Places recogida en DECISIONS.md. Ver el TODO
- * de `repositories/spots.ts` sobre el refresco pendiente.
+ * Lo exige la restriccion de Google Places recogida en DECISIONS.md. Al superarla
+ * se vuelven a pedir: en el barrido de arranque (`src/places/coordsSweep.ts`) y
+ * al abrir la ficha del spot.
  */
 export const COORDS_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
 

@@ -29,6 +29,7 @@ export interface SpotRow extends RowBase {
   lat: number
   lng: number
   coordsFetchedAt: Timestamp
+  placeMissingSince: Timestamp | null
   name: string
   categoryId: Uuid
   tags: string[]
@@ -81,6 +82,11 @@ export function fromDeletedAt(value: Timestamp): Timestamp | null {
   return value === NOT_DELETED ? null : value
 }
 
+/** Inversa de `fromDeletedAt`. */
+export function toDeletedAt(value: Timestamp | null): Timestamp {
+  return value ?? NOT_DELETED
+}
+
 export function toSpot(row: SpotRow): Spot {
   return {
     id: row.id,
@@ -88,6 +94,7 @@ export function toSpot(row: SpotRow): Spot {
     lat: row.lat,
     lng: row.lng,
     coordsFetchedAt: row.coordsFetchedAt,
+    placeMissingSince: row.placeMissingSince,
     name: row.name,
     categoryId: row.categoryId,
     tags: [...row.tags],

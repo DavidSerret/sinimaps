@@ -21,7 +21,8 @@ interface SpotDetailGoogleProps {
   details: PlaceDetails | null
   loading: boolean
   error: string | null
-  onRetry: () => void
+  /** `null` si reintentar no puede servir de nada. */
+  onRetry: (() => void) | null
 }
 
 function OpenBadge({ details }: { details: PlaceDetails }) {
@@ -138,13 +139,15 @@ export function SpotDetailGoogle({ details, loading, error, onRetry }: SpotDetai
           <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-amber-600" />
           <div className="min-w-0 flex-1">
             <p className="text-sm text-amber-900">{error}</p>
-            <button
-              type="button"
-              onClick={onRetry}
-              className="mt-2 rounded-md border border-amber-400 bg-white px-2.5 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100"
-            >
-              Reintentar
-            </button>
+            {onRetry !== null && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="mt-2 rounded-md border border-amber-400 bg-white px-2.5 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100"
+              >
+                Reintentar
+              </button>
+            )}
           </div>
         </div>
       )}

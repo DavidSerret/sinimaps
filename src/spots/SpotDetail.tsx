@@ -1,22 +1,23 @@
 /**
  * Ficha de un spot: lo mio, guardado, y lo de Google, en vivo.
  *
- * Es el UNICO punto de la app autorizado a llamar a Place Details. Los
+ * Es el UNICO punto de la app que muestra contenido de Place Details. Los
  * marcadores y la lista se pintan solo con IndexedDB; pedir la ficha por cada
  * uno seria renderizar contenido de Places en masa y multiplicar la factura.
+ * El barrido de arranque tambien llama, pero solo pide coordenadas.
  *
  * Orden de render deliberado: mis datos primero, la seccion de Google despues y
  * como bloque independiente. Si Google falla, la ficha sigue siendo util. Ese
  * es el caso que gobierna el diseno, no el camino feliz.
  *
  * ESCRITURAS EN DEXIE DESDE AQUI: solo `refreshCoordinatesIfStale`, que puede
- * escribir `lat`, `lng` y `coordsFetchedAt`. Es la unica escritura de toda la
- * app que persiste un dato de Places y esta justificada en el repositorio. Las
- * ediciones de mis campos las hace `SpotDetailMine`.
+ * escribir `lat`, `lng` y `coordsFetchedAt`, y esta justificada en el
+ * repositorio. Las ediciones de mis campos las hace `SpotDetailMine`.
  */
-import { X } from 'lucide-react'
+import { TriangleAlert, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { isDegraded, useConnectivity } from '../connectivity/connectivityContext'
 import { useSpot } from '../db/hooks'
 import { refreshCoordinatesIfStale } from '../db/repositories/spots'
 import type { PlaceDetails } from '../places/client'
@@ -47,6 +48,7 @@ export function SpotDetail() {
   const { selection, clearSelection } = useSpotSelection()
   const spot = useSpot(selection?.spotId)
   const fetchDetails = usePlaceDetailsFetcher()
+  const connectivity = useConnectivity()
 
   const [result, setResult] = useState<DetailsResult | null>(null)
   /** Sube en cada reintento para forzar una peticion nueva. */
@@ -111,7 +113,13 @@ export function SpotDetail() {
   // Solo vale el resultado de la peticion actual.
   const fresh = result !== null && result.key === requestKey
   const details = fresh ? result.details : null
-  const error = fresh ? result.error : null
+  // Sin la libreria de Google no hay a quien preguntar, y reintentar no sirve.
+  const unreachable = fetchDetails === null && isDegraded(connectivity)
+  const error = unreachable
+    ? 'Sin acceso a Google. Sus datos volverán al recuperar la conexión y recargar.'
+    : fresh
+      ? result.error
+      : null
   const loading = requestKey !== null && fetchDetails !== null && !fresh
 
   // Refresco de coordenadas: se aprovecha el Place ya cargado en vez de gastar
@@ -205,10 +213,28 @@ export function SpotDetail() {
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
+        {spot.placeMissingSince !== null && (
+          <div
+            role="note"
+            className="m-4 mb-0 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+          >
+            <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-amber-600" />
+            <p>
+              Google ya no reconoce este sitio: puede que haya cerrado. Tus notas siguen aquí, y la
+              posición es la última conocida.
+            </p>
+          </div>
+        )}
+
         {/* `key` remonta el formulario al cambiar de spot, que es como se
             reinician sus campos sin recurrir a un efecto. */}
         <SpotDetailMine key={spot.id} spot={spot} onDeleted={clearSelection} />
-        <SpotDetailGoogle details={details} loading={loading} error={error} onRetry={retry} />
+        <SpotDetailGoogle
+          details={details}
+          loading={loading}
+          error={error}
+          onRetry={unreachable ? null : retry}
+        />
       </div>
     </div>
   )

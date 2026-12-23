@@ -30,7 +30,9 @@ import {
 } from '@vis.gl/react-google-maps'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { useConnectivity } from '../connectivity/connectivityContext'
 import { GeolocateButton } from './GeolocateButton'
+import { MapUnavailable } from './MapUnavailable'
 import { SpotMarkers } from './SpotMarkers'
 import { readViewport, writeViewport } from './viewport'
 
@@ -42,6 +44,7 @@ interface MapViewProps {
 }
 
 export function MapView({ mapId }: MapViewProps) {
+  const { google } = useConnectivity()
   // Solo en el primer render: despues manda el mapa, no localStorage.
   const [initialViewport] = useState(readViewport)
   const saveTimer = useRef<number | undefined>(undefined)
@@ -61,6 +64,10 @@ export function MapView({ mapId }: MapViewProps) {
       window.clearTimeout(saveTimer.current)
     }
   }, [])
+
+  if (google === 'failed') {
+    return <MapUnavailable />
+  }
 
   return (
     <div className="size-full">

@@ -8,8 +8,8 @@
  * que contrastarlo con esa restriccion.
  *
  * El refresco de coordenadas caducadas vive en `refreshCoordinatesIfStale`, al
- * final de este fichero. Es la unica escritura de toda la app que persiste un
- * dato venido de Places, y alli esta explicado por que se permite.
+ * final de este fichero, y alli esta explicado por que se permite. Lo usan el
+ * barrido de arranque y la ficha.
  *
  * TODO (relacionado): poblar `city` y `country` por reverse geocoding contra
  * Nominatim (OpenStreetMap), NO con los address components de Place Details.
@@ -170,6 +170,7 @@ export async function createSpot(input: CreateSpotInput): Promise<Spot> {
     lat: input.lat,
     lng: input.lng,
     coordsFetchedAt: input.coordsFetchedAt ?? timestamp,
+    placeMissingSince: null,
     name: input.name,
     categoryId: input.categoryId,
     tags: normalizeTags(input.tags ?? []),
@@ -246,11 +247,35 @@ export function areCoordsStale(spot: Spot, at: Timestamp = now()): boolean {
 }
 
 /**
+ * Spots cuyas coordenadas han caducado y todavia se pueden refrescar.
+ *
+ * Incluye los borrados logicos: su fila sigue en disco con sus coordenadas, asi
+ * que el plazo tambien les afecta. Excluye los que Google ya no reconoce, para
+ * no gastar una peticion en ellos en cada arranque.
+ */
+export async function listSpotsWithStaleCoords(at: Timestamp = now()): Promise<Spot[]> {
+  const rows = await db.spots
+    .where('coordsFetchedAt')
+    .below(at - COORDS_MAX_AGE_MS)
+    .toArray()
+  return rows.filter((row) => row.placeMissingSince === null).map(toSpot)
+}
+
+/**
+ * Anota que Google ya no reconoce el sitio. El spot y mis notas se conservan.
+ *
+ * No toca `updatedAt`, por lo mismo que `refreshCoordinatesIfStale`.
+ */
+export async function markPlaceMissing(id: Uuid): Promise<void> {
+  await db.spots.update(id, { placeMissingSince: now() })
+}
+
+/**
  * Vuelve a sellar las coordenadas de un spot con las que acaba de devolver
  * Place Details, pero SOLO si las guardadas han superado los 30 dias.
  *
  * ============================================================================
- * ESTA ES LA UNICA ESCRITURA DE TODA LA APP QUE PERSISTE UN DATO DE PLACES.
+ * JUNTO CON EL ALTA, ES LA UNICA ESCRITURA QUE PERSISTE UN DATO DE PLACES.
  *
  * Es legitima porque las coordenadas tienen una excepcion explicita en los
  * terminos de Google Maps Platform: se pueden cachear hasta 30 dias. Por eso
@@ -263,6 +288,10 @@ export function areCoordsStale(spot: Spot, at: Timestamp = now()): boolean {
  * guardamos lat/lng", la respuesta es no.
  * ============================================================================
  *
+ * No toca `updatedAt`. Esa marca decide que version gana al importar una copia,
+ * y un refresco automatico no puede imponerse a una nota que yo haya editado en
+ * otro sitio.
+ *
  * @returns `true` si escribio, `false` si las coordenadas seguian vigentes.
  */
 export async function refreshCoordinatesIfStale(
@@ -273,10 +302,11 @@ export async function refreshCoordinatesIfStale(
     return false
   }
 
-  await updateSpot(spot.id, {
+  await db.spots.update(spot.id, {
     lat: coords.lat,
     lng: coords.lng,
     coordsFetchedAt: now(),
+    placeMissingSince: null,
   })
 
   return true
