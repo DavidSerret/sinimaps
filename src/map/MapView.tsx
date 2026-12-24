@@ -22,16 +22,11 @@
  * nunca produce `getBounds()`, y el clusterer lanza al hacer `assert` sobre ese
  * valor, asi que un fallo de layout acaba en excepcion.
  */
-import {
-  ControlPosition,
-  Map,
-  MapControl,
-  type MapCameraChangedEvent,
-} from '@vis.gl/react-google-maps'
+import { Map, type MapCameraChangedEvent } from '@vis.gl/react-google-maps'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { useConnectivity } from '../connectivity/connectivityContext'
-import { GeolocateButton } from './GeolocateButton'
+import { MapControls } from './MapControls'
 import { MapUnavailable } from './MapUnavailable'
 import { SpotMarkers } from './SpotMarkers'
 import { readViewport, writeViewport } from './viewport'
@@ -70,7 +65,7 @@ export function MapView({ mapId }: MapViewProps) {
   }
 
   return (
-    <div className="size-full">
+    <div className="relative size-full">
       <Map
         mapId={mapId}
         defaultCenter={initialViewport.center}
@@ -78,7 +73,8 @@ export function MapView({ mapId }: MapViewProps) {
         onCameraChanged={handleCameraChanged}
         gestureHandling="greedy"
         disableDefaultUI
-        zoomControl
+        // El zoom es nuestro: ver MapControls.
+        zoomControl={false}
         streetViewControl={false}
         mapTypeControl={false}
         fullscreenControl={false}
@@ -91,9 +87,7 @@ export function MapView({ mapId }: MapViewProps) {
         <SpotMarkers />
       </Map>
 
-      <MapControl position={ControlPosition.RIGHT_BOTTOM}>
-        <GeolocateButton />
-      </MapControl>
+      <MapControls />
     </div>
   )
 }

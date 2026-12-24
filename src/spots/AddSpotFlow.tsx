@@ -1,5 +1,5 @@
 /**
- * Alta de un spot: boton flotante -> buscar en Places -> formulario -> guardar.
+ * Alta de un spot: buscar en Places -> formulario -> guardar.
  *
  * El ciclo de vida del session token de Places va atado al montaje del panel.
  * Una sesion agrupa todas las pulsaciones de una busqueda con el `fetchFields`
@@ -7,10 +7,10 @@
  * cerrarlo la desmonta y la tira. Asi no hace falta sincronizar nada a mano ni
  * arriesgarse a reutilizar un token ya consumido.
  *
- * El estado de apertura lo controla App porque el estado vacio de la lista
- * tambien tiene que poder abrirlo.
+ * El estado de apertura lo controla App: los botones que lo abren viven en el
+ * panel de la lista, no aqui.
  */
-import { ListPlus, LoaderCircle, Plus, X } from 'lucide-react'
+import { ListPlus, LoaderCircle, X } from 'lucide-react'
 import { useCallback, useState } from 'react'
 
 import { createSpot } from '../db/repositories/spots'
@@ -152,22 +152,9 @@ export function AddSpotFlow({ open, onOpenChange, onImportList }: AddSpotFlowPro
     onOpenChange(false)
   }, [onOpenChange])
 
+  // Si Places aun esta cargando, el panel aparece en cuanto termine.
   if (!open || makeSession === null) {
-    return (
-      <button
-        type="button"
-        onClick={() => {
-          onOpenChange(true)
-        }}
-        disabled={makeSession === null}
-        // Oculto en movil: alli el boton de anadir vive en el asa de la hoja,
-        // porque flotando se superponia al contador y a "Limpiar filtros".
-        className="absolute right-6 bottom-6 z-20 hidden items-center gap-2 rounded-full bg-sky-600 py-3 pr-5 pl-4 font-medium text-white shadow-lg transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:bg-slate-400 sm:flex"
-      >
-        <Plus aria-hidden className="size-5" />
-        Añadir spot
-      </button>
-    )
+    return null
   }
 
   return <AddSpotPanel makeSession={makeSession} onClose={close} onImportList={onImportList} />

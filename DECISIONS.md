@@ -64,6 +64,9 @@ Data lives in IndexedDB, accessed through Dexie.
   without manual state management.
 - Schema changes use explicit Dexie versions and migrations. Deleting the user's
   database is not a migration strategy.
+- Default categories are seeded only when the database is created. Adding one later
+  also needs a migration, which inserts it only if missing and leaves the user's
+  categories untouched.
 
 ### A data model ready for sync
 

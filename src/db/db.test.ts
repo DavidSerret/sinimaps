@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import { db } from './client'
 import { COORDS_MAX_AGE_MS, NOT_DELETED } from './constants'
+import type { CategoryRow } from './rows'
 import {
   createPhoto,
   createSpot,
@@ -11,6 +12,8 @@ import {
   listCategories,
   listPhotosBySpot,
   listSpots,
+  mergeSnapshot,
+  readSnapshot,
   refreshCoordinatesIfStale,
   softDeleteCategory,
   softDeletePhoto,
@@ -22,11 +25,16 @@ import {
   CATEGORY_ID_BAR,
   CATEGORY_ID_CAFE,
   CATEGORY_ID_COMPRAS,
+  CATEGORY_ID_DEPORTE,
+  CATEGORY_ID_EDUCACION,
   CATEGORY_ID_HOTEL,
   CATEGORY_ID_NATURALEZA,
   CATEGORY_ID_OTRO,
   CATEGORY_ID_RESTAURANTE,
+  CATEGORY_ID_SPOT,
   CATEGORY_ID_TRANSPORTE,
+  SEED_TIMESTAMP,
+  buildSeedCategoryRows,
 } from './seed'
 import type { Spot } from './types'
 
@@ -149,10 +157,10 @@ describe('updatedAt', () => {
 })
 
 describe('semilla de categorias', () => {
-  it('siembra las nueve categorias por defecto', async () => {
+  it('siembra las categorias por defecto', async () => {
     const categories = await listCategories()
 
-    expect(categories).toHaveLength(9)
+    expect(categories).toHaveLength(12)
     expect(categories.map((category) => category.label)).toEqual([
       'Restaurante',
       'Cafe',
@@ -163,6 +171,9 @@ describe('semilla de categorias', () => {
       'Compras',
       'Transporte',
       'Otro',
+      'Educación',
+      'Spot',
+      'Deporte',
     ])
     expect(first(categories).icon).toBe('Utensils')
   })
@@ -184,6 +195,9 @@ describe('semilla de categorias', () => {
       CATEGORY_ID_COMPRAS,
       CATEGORY_ID_TRANSPORTE,
       CATEGORY_ID_OTRO,
+      CATEGORY_ID_EDUCACION,
+      CATEGORY_ID_SPOT,
+      CATEGORY_ID_DEPORTE,
     ])
 
     // Y siguen siendo UUID v4 con su nibble de version y su variante.
@@ -196,18 +210,18 @@ describe('semilla de categorias', () => {
 
   it('no se vuelve a aplicar al reabrir la base', async () => {
     const initial = await listCategories()
-    expect(initial).toHaveLength(9)
+    expect(initial).toHaveLength(12)
 
     // El usuario borra una categoria...
     await softDeleteCategory(first(initial).id)
-    expect(await listCategories()).toHaveLength(8)
+    expect(await listCategories()).toHaveLength(11)
 
     // ...y al reabrir la base su cambio sigue en pie: `populate` no se repite.
     db.close()
     await db.open()
 
-    expect(await listCategories()).toHaveLength(8)
-    expect(await db.categories.count()).toBe(9)
+    expect(await listCategories()).toHaveLength(11)
+    expect(await db.categories.count()).toBe(12)
   })
 })
 
@@ -306,5 +320,126 @@ describe('migraciones', () => {
     await db.open()
 
     expect(await db.spots.get(created.id)).toEqual({ ...oldRow, placeMissingSince: null })
+  })
+
+  // Cada version, con las categorias que le faltan y sus etiquetas en orden.
+  describe.each([
+    {
+      from: 2,
+      newIds: [CATEGORY_ID_EDUCACION, CATEGORY_ID_SPOT, CATEGORY_ID_DEPORTE],
+      newLabels: ['Educación', 'Spot', 'Deporte'],
+    },
+    { from: 3, newIds: [CATEGORY_ID_DEPORTE], newLabels: ['Deporte'] },
+  ])('categorias al pasar de la version $from a la actual', ({ from, newIds, newLabels }) => {
+    const newId = first(newIds)
+    const EDITED_AT = SEED_TIMESTAMP + 1_000
+
+    /** Las que habia en esa version, con un cambio de cada clase y una propia. */
+    function editedCategories(): CategoryRow[] {
+      const rows = buildSeedCategoryRows().filter((row) => !newIds.includes(row.id))
+      const edit = (id: string, changes: Partial<CategoryRow>) => {
+        Object.assign(rows.find((row) => row.id === id) ?? {}, { ...changes, updatedAt: EDITED_AT })
+      }
+      edit(CATEGORY_ID_CAFE, { label: 'Cafeterías', color: '#000000', icon: 'MapPin' })
+      edit(CATEGORY_ID_BAR, { deletedAt: EDITED_AT })
+      edit(CATEGORY_ID_OTRO, { sortOrder: 0 })
+      edit(CATEGORY_ID_RESTAURANTE, { sortOrder: 8 })
+      return [
+        ...rows,
+        {
+          id: '0b1f6f0e-3d0c-4b5e-9d53-0d6c4f4b7a11',
+          label: 'Miradores',
+          color: '#123456',
+          icon: 'MapPin',
+          sortOrder: 20,
+          createdAt: EDITED_AT,
+          updatedAt: EDITED_AT,
+          deletedAt: NOT_DELETED,
+        },
+      ]
+    }
+
+    async function openFromOldVersion(rows: CategoryRow[]): Promise<void> {
+      // Los indices salen de la base actual: las versiones 3 y 4 no los cambian.
+      const stores = Object.fromEntries(
+        db.tables.map(({ name, schema }) => [
+          name,
+          [schema.primKey, ...schema.indexes].map((index) => index.src).join(', '),
+        ]),
+      )
+      await db.delete()
+
+      const old = new Dexie(db.name)
+      old.version(from).stores(stores)
+      await old.table('categories').bulkAdd(rows)
+      expect(old.verno).toBe(from)
+      old.close()
+
+      await db.open()
+      expect(db.verno).toBe(4)
+    }
+
+    it('anade las nuevas al final y deja las demas exactamente como estaban', async () => {
+      const before = editedCategories()
+      await openFromOldVersion(before)
+
+      const after = await db.categories.toArray()
+      const byId = (a: CategoryRow, b: CategoryRow) => a.id.localeCompare(b.id)
+      expect(after.filter((row) => !newIds.includes(row.id)).sort(byId)).toEqual(before.sort(byId))
+
+      const visible = await listCategories()
+      expect(first(visible).id).toBe(CATEGORY_ID_OTRO)
+      expect(visible.slice(-1 - newLabels.length).map((category) => category.label)).toEqual([
+        'Miradores',
+        ...newLabels,
+      ])
+    })
+
+    it('en una base sin editar deja lo mismo que una instalacion nueva', async () => {
+      await openFromOldVersion(buildSeedCategoryRows().filter((row) => !newIds.includes(row.id)))
+
+      expect(await db.categories.orderBy('sortOrder').toArray()).toEqual(buildSeedCategoryRows())
+    })
+
+    it('si una ya esta, no la toca ni la duplica', async () => {
+      const rows = buildSeedCategoryRows()
+        .filter((row) => row.id === newId || !newIds.includes(row.id))
+        .map((row) =>
+          row.id === newId
+            ? { ...row, label: 'La mia', deletedAt: EDITED_AT, updatedAt: EDITED_AT }
+            : row,
+        )
+      await openFromOldVersion(rows)
+
+      expect(await db.categories.count()).toBe(12)
+      expect(await db.categories.get(newId)).toEqual(rows.find((row) => row.id === newId))
+    })
+
+    it('la insertada no pisa los cambios que traiga una copia restaurada', async () => {
+      await openFromOldVersion(editedCategories())
+      const snapshot = await readSnapshot()
+      const categories = snapshot.categories.map((category) =>
+        category.id === newId ? { ...category, label: 'La mia', updatedAt: EDITED_AT } : category,
+      )
+
+      await mergeSnapshot({ ...snapshot, categories })
+
+      expect((await db.categories.get(newId))?.label).toBe('La mia')
+    })
+
+    it('restaurar una copia anterior a ellas no las quita ni pierde lo editado', async () => {
+      await openFromOldVersion(editedCategories())
+      const snapshot = await readSnapshot()
+      const older = snapshot.categories.filter((category) => !newIds.includes(category.id))
+
+      // En otro navegador, recien estrenado y ya con el esquema actual.
+      await db.delete()
+      await db.open()
+      await mergeSnapshot({ ...snapshot, categories: older })
+
+      const labels = (await listCategories()).map((category) => category.label)
+      expect(labels).toEqual(expect.arrayContaining([...newLabels, 'Cafeterías', 'Miradores']))
+      expect(labels).not.toContain('Bar')
+    })
   })
 })

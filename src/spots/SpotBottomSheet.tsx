@@ -17,6 +17,10 @@
  * La altura de la hoja viaja por variable CSS y no por `style.height` porque
  * un estilo en linea gana a cualquier clase, incluida `sm:h-auto`, y en
  * escritorio la hoja se quedaria con la altura del movil.
+ *
+ * El `max-h` reserva arriba la franja de los controles del mapa (MapControls),
+ * que en movil no se mueven. Vale para las tres paradas, para el arrastre y para
+ * ventanas muy bajas, sin que el mapa sepa nada de la hoja.
  */
 import type { CSSProperties, ReactNode } from 'react'
 import { useCallback, useRef, useState } from 'react'
@@ -32,7 +36,7 @@ const SNAP_LABELS: Record<SheetHeight, string> = {
 
 interface SpotBottomSheetProps {
   children: ReactNode
-  /** Acciones junto al asa. Solo se ven en movil, donde no hay boton flotante. */
+  /** Acciones junto al asa. Solo se ven en movil: en escritorio no hay asa. */
   actions?: ReactNode
 }
 
@@ -84,7 +88,7 @@ export function SpotBottomSheet({ children, actions }: SpotBottomSheetProps) {
       aria-label="Mis spots"
       data-snap={snap}
       style={{ '--sheet-height': `${String(height)}dvh` } as CSSProperties}
-      className={`absolute inset-x-0 bottom-0 z-10 flex h-[var(--sheet-height)] flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:inset-y-0 sm:right-auto sm:left-0 sm:h-auto sm:w-80 sm:rounded-none sm:border-r sm:border-slate-200 sm:shadow-lg ${
+      className={`absolute inset-x-0 bottom-0 z-10 flex h-[var(--sheet-height)] max-h-[calc(100dvh-4rem)] flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:inset-y-0 sm:right-auto sm:left-0 sm:h-auto sm:max-h-none sm:w-80 sm:rounded-none sm:border-r sm:border-slate-200 sm:shadow-lg ${
         dragHeight === null ? 'transition-[height] duration-200' : ''
       }`}
     >

@@ -19,8 +19,8 @@ const GOOGLE_MAPS_LIBRARIES = ['places']
 
 export default function App() {
   const result = readMapConfig()
-  // Vive aqui porque lo abren dos sitios: el boton flotante y el estado vacio
-  // de la lista.
+  // Vive aqui porque lo abren varios sitios: los botones del panel y el estado
+  // vacio de la lista.
   const [addingSpot, setAddingSpot] = useState(false)
   const [importing, setImporting] = useState(false)
 

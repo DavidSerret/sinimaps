@@ -19,7 +19,19 @@ import { AddSpotFlow } from './AddSpotFlow'
 /** AddSpotFlow es controlado; este harness le da el estado de apertura. */
 function Harness() {
   const [open, setOpen] = useState(false)
-  return <AddSpotFlow open={open} onOpenChange={setOpen} />
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setOpen(true)
+        }}
+      >
+        Añadir spot
+      </button>
+      <AddSpotFlow open={open} onOpenChange={setOpen} />
+    </>
+  )
 }
 
 const mocks = vi.hoisted(() => ({

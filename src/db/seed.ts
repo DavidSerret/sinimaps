@@ -5,6 +5,9 @@
  * base de datos se crea por primera vez. Reabrir la base no vuelve a sembrar,
  * asi que si el usuario renombra o borra una categoria, su cambio persiste.
  *
+ * Por lo mismo, anadir una categoria aqui NO la hace aparecer en las bases que
+ * ya existen: hace falta ademas una version nueva del esquema en `client.ts`.
+ *
  * Los ids son UUID v4 CONSTANTES, escritos aqui a mano en lugar de generarse
  * con `crypto.randomUUID()`. Siguen sin ser claves autoincrementales, pero son
  * identicos en toda instalacion: si se generasen al azar, dos dispositivos
@@ -33,6 +36,9 @@ export const CATEGORY_ID_NATURALEZA: Uuid = '9e320286-b57e-4551-ae4a-bf18ffcf22d
 export const CATEGORY_ID_COMPRAS: Uuid = '9780e78f-6a53-4989-89e8-27234fc2d74c'
 export const CATEGORY_ID_TRANSPORTE: Uuid = 'bd719ae7-ec72-4ead-96b3-bd9982b2686b'
 export const CATEGORY_ID_OTRO: Uuid = 'cdacbe05-58f7-4ec4-94eb-8a6392b25dbf'
+export const CATEGORY_ID_EDUCACION: Uuid = '5711d985-1462-4fca-b654-30316221dde8'
+export const CATEGORY_ID_SPOT: Uuid = '3ca02664-ad48-47a6-a899-834a2c2eea2d'
+export const CATEGORY_ID_DEPORTE: Uuid = '74c80b78-6e5e-4808-ab55-8a7bd73cb0d3'
 
 export interface CategorySeed {
   id: Uuid
@@ -52,6 +58,12 @@ export const DEFAULT_CATEGORIES: readonly CategorySeed[] = [
   { id: CATEGORY_ID_COMPRAS, label: 'Compras', color: '#ec4899', icon: 'ShoppingBag' },
   { id: CATEGORY_ID_TRANSPORTE, label: 'Transporte', color: '#64748b', icon: 'TrainFront' },
   { id: CATEGORY_ID_OTRO, label: 'Otro', color: '#94a3b8', icon: 'MapPin' },
+  // Van al final, detras de "Otro", para no mover las que ya habia.
+  { id: CATEGORY_ID_EDUCACION, label: 'Educación', color: '#0d9488', icon: 'GraduationCap' },
+  // Rincones concretos que no son un negocio ni un monumento: una calle con
+  // buenas fotos, un mural. Ningun tipo de Google lleva aqui; se elige a mano.
+  { id: CATEGORY_ID_SPOT, label: 'Spot', color: '#1e293b', icon: 'Camera' },
+  { id: CATEGORY_ID_DEPORTE, label: 'Deporte', color: '#65a30d', icon: 'Dumbbell' },
 ]
 
 /** Construye las filas de la semilla, con `sortOrder` segun su posicion. */

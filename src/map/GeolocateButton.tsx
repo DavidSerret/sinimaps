@@ -7,8 +7,10 @@
  * localhost): en http sirve un PERMISSION_DENIED sin mostrar el permiso.
  */
 import { useMap } from '@vis.gl/react-google-maps'
-import { Crosshair, LoaderCircle } from 'lucide-react'
+import { Crosshair, LoaderCircle, X } from 'lucide-react'
 import { useCallback, useState } from 'react'
+
+import { MAP_BUTTON } from './mapButton'
 
 /** Zoom al que se acerca tras localizar. */
 const LOCATED_ZOOM = 15
@@ -68,14 +70,26 @@ export function GeolocateButton() {
   const locating = status === 'locating'
 
   return (
-    <div className="m-4 flex max-w-xs flex-col items-end gap-2">
+    <>
+      {/* Debajo de la fila en movil y a la izquierda de la columna en escritorio.
+          Puede quedar sobre la lista, asi que tiene que poder cerrarse. */}
       {error !== null && (
-        <p
+        <div
           role="alert"
-          className="rounded-lg bg-slate-900/90 px-3 py-2 text-sm text-slate-100 shadow-lg ring-1 ring-slate-700"
+          className="absolute top-full right-0 mt-2 flex w-72 items-start gap-2 rounded-lg bg-slate-900/90 px-3 py-2 text-sm text-slate-100 shadow-lg ring-1 ring-slate-700 sm:top-auto sm:right-full sm:bottom-0 sm:mt-0 sm:mr-2"
         >
-          {error}
-        </p>
+          <p className="flex-1">{error}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setError(null)
+            }}
+            aria-label="Cerrar aviso"
+            className="-m-1 shrink-0 p-1"
+          >
+            <X aria-hidden className="size-4" />
+          </button>
+        </div>
       )}
 
       <button
@@ -84,7 +98,7 @@ export function GeolocateButton() {
         disabled={locating}
         aria-label="Centrar en mi ubicacion"
         title="Centrar en mi ubicacion"
-        className="flex size-11 items-center justify-center rounded-full bg-white text-slate-700 shadow-lg ring-1 ring-slate-300 transition hover:bg-slate-50 disabled:cursor-progress disabled:opacity-70"
+        className={MAP_BUTTON}
       >
         {locating ? (
           <LoaderCircle aria-hidden className="size-5 animate-spin" />
@@ -92,6 +106,6 @@ export function GeolocateButton() {
           <Crosshair aria-hidden className="size-5" />
         )}
       </button>
-    </div>
+    </>
   )
 }

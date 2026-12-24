@@ -150,6 +150,13 @@ describe('la hoja conserva sus tres alturas', () => {
     expect(panel().className).toContain('h-[var(--sheet-height)]')
     expect(panel().className).toContain('sm:h-auto')
   })
+
+  it('tiene un tope que deja libre la franja de los controles del mapa', () => {
+    renderPanel()
+
+    expect(panel().className).toContain(' max-h-[calc(100dvh-4rem)]')
+    expect(panel().className).toContain('sm:max-h-none')
+  })
 })
 
 describe('el botón de añadir no se superpone a los filtros', () => {
@@ -177,5 +184,19 @@ describe('el botón de añadir no se superpone a los filtros', () => {
       ?.parentElement
 
     expect(grip?.className).toContain('sm:hidden')
+  })
+})
+
+describe('el botón de añadir no tapa los controles del mapa', () => {
+  it('en escritorio vive en la cabecera del panel, no flotando', () => {
+    const onAddSpot = renderPanel()
+
+    const add = screen.getByRole('button', { name: 'Añadir spot' })
+    fireEvent.click(add)
+
+    expect(onAddSpot).toHaveBeenCalledTimes(1)
+    expect(add.closest('section')).toBe(panel())
+    expect(add.className).not.toMatch(/absolute|fixed/)
+    expect(add.closest('header')?.className).toMatch(/hidden.*sm:flex/)
   })
 })

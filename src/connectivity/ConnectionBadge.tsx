@@ -14,7 +14,11 @@ export function ConnectionBadge() {
     return (
       <p role="status" aria-label="Conexión" className={DEGRADED}>
         <WifiOff aria-hidden className="size-4" />
-        Sin conexión: solo tus datos guardados
+        <span>
+          Sin conexión
+          {/* En movil no cabe junto a los controles del mapa. */}
+          <span className="sr-only sm:not-sr-only">: solo tus datos guardados</span>
+        </span>
       </p>
     )
   }

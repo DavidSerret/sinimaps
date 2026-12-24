@@ -4,11 +4,38 @@
  * Ningun componente debe importar este modulo: el acceso a datos pasa siempre
  * por `src/db/repositories`.
  */
-import Dexie, { type EntityTable } from 'dexie'
+import Dexie, { type EntityTable, type Transaction } from 'dexie'
 
 import { DATABASE_NAME } from './constants'
 import type { CategoryRow, PhotoRow, SpotRow, TripRow, TripStopRow } from './rows'
-import { buildSeedCategoryRows } from './seed'
+import {
+  CATEGORY_ID_DEPORTE,
+  CATEGORY_ID_EDUCACION,
+  CATEGORY_ID_SPOT,
+  buildSeedCategoryRows,
+} from './seed'
+import type { Uuid } from './types'
+
+/**
+ * Inserta en una base ya existente categorias que se han sumado a la semilla.
+ *
+ * Solo anade filas, y solo las que falten: las demas pueden estar editadas,
+ * borradas o reordenadas por el usuario. Cada version enumera las suyas en vez
+ * de anadir "todo lo que falte", para que una migracion ya publicada no cambie
+ * de efecto cuando la semilla crezca.
+ */
+async function addMissingCategories(tx: Transaction, ids: readonly Uuid[]): Promise<void> {
+  const table = tx.table<CategoryRow, string>('categories')
+  const existing = await table.toArray()
+  const present = new Set(existing.map((row) => row.id))
+  const missing = buildSeedCategoryRows().filter(
+    (row) => ids.includes(row.id) && !present.has(row.id),
+  )
+
+  // Al final de lo que haya, que puede incluir categorias propias.
+  const next = Math.max(-1, ...existing.map((row) => row.sortOrder)) + 1
+  await table.bulkAdd(missing.map((row, index) => ({ ...row, sortOrder: next + index })))
+}
 
 export class SiniMapsDatabase extends Dexie {
   declare spots: EntityTable<SpotRow, 'id'>
@@ -67,6 +94,12 @@ export class SiniMapsDatabase extends Dexie {
           row.placeMissingSince = null
         }),
     )
+
+    // Categorias nuevas para las bases que ya existian.
+    this.version(3).upgrade((tx) =>
+      addMissingCategories(tx, [CATEGORY_ID_EDUCACION, CATEGORY_ID_SPOT]),
+    )
+    this.version(4).upgrade((tx) => addMissingCategories(tx, [CATEGORY_ID_DEPORTE]))
 
     // Solo se dispara al crear la base por primera vez.
     this.on('populate', (tx) => {
