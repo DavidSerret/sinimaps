@@ -181,6 +181,7 @@ export async function createSpot(input: CreateSpotInput): Promise<Spot> {
     country: input.country ?? '',
     createdAt: timestamp,
     updatedAt: timestamp,
+    coordsUpdatedAt: timestamp,
     deletedAt: NOT_DELETED,
   }
 
@@ -221,51 +222,61 @@ export async function createSpots(inputs: readonly CreateSpotInput[]): Promise<S
  * La marca la pone el repositorio, nunca el componente que llama.
  */
 export async function updateSpot(id: Uuid, changes: SpotChanges): Promise<Spot> {
-  const current = await db.spots.get(id)
-  if (current === undefined) {
-    throw new NotFoundError('spot', id)
-  }
+  return db.transaction('rw', db.spots, async () => {
+    const current = await db.spots.get(id)
+    if (current === undefined) {
+      throw new NotFoundError('spot', id)
+    }
 
-  const patch: Partial<SpotRow> = { updatedAt: nextUpdatedAt(current.updatedAt) }
+    const patch: Partial<SpotRow> = { updatedAt: nextUpdatedAt(current.updatedAt) }
 
-  if (changes.googlePlaceId !== undefined) patch.googlePlaceId = changes.googlePlaceId
-  if (changes.lat !== undefined) patch.lat = changes.lat
-  if (changes.lng !== undefined) patch.lng = changes.lng
-  if (changes.coordsFetchedAt !== undefined) patch.coordsFetchedAt = changes.coordsFetchedAt
-  if (changes.name !== undefined) patch.name = changes.name
-  if (changes.categoryId !== undefined) patch.categoryId = changes.categoryId
-  if (changes.tags !== undefined) patch.tags = normalizeTags(changes.tags)
-  if (changes.notes !== undefined) patch.notes = changes.notes
-  if (changes.visited !== undefined) patch.visited = toFlag(changes.visited)
-  if (changes.city !== undefined) patch.city = changes.city
-  if (changes.country !== undefined) patch.country = changes.country
-  if (changes.personalRating !== undefined) {
-    assertRating(changes.personalRating)
-    patch.personalRating = changes.personalRating
-  }
+    if (changes.googlePlaceId !== undefined) patch.googlePlaceId = changes.googlePlaceId
+    if (changes.lat !== undefined) patch.lat = changes.lat
+    if (changes.lng !== undefined) patch.lng = changes.lng
+    if (changes.coordsFetchedAt !== undefined) patch.coordsFetchedAt = changes.coordsFetchedAt
+    const { googlePlaceId, lat, lng, coordsFetchedAt } = changes
+    if ([googlePlaceId, lat, lng, coordsFetchedAt].some((value) => value !== undefined)) {
+      patch.coordsUpdatedAt = nextUpdatedAt(current.coordsUpdatedAt)
+    }
+    if (changes.name !== undefined) patch.name = changes.name
+    if (changes.categoryId !== undefined) patch.categoryId = changes.categoryId
+    if (changes.tags !== undefined) patch.tags = normalizeTags(changes.tags)
+    if (changes.notes !== undefined) patch.notes = changes.notes
+    if (changes.visited !== undefined) patch.visited = toFlag(changes.visited)
+    if (changes.city !== undefined) patch.city = changes.city
+    if (changes.country !== undefined) patch.country = changes.country
+    if (changes.personalRating !== undefined) {
+      assertRating(changes.personalRating)
+      patch.personalRating = changes.personalRating
+    }
 
-  await db.spots.update(id, patch)
-  return toSpot({ ...current, ...patch })
+    await db.spots.update(id, patch)
+    return toSpot({ ...current, ...patch })
+  })
 }
 
 /** Borrado logico: marca `deletedAt`. El registro sigue en la tabla. */
 export async function softDeleteSpot(id: Uuid): Promise<void> {
-  const current = await db.spots.get(id)
-  if (current === undefined) {
-    throw new NotFoundError('spot', id)
-  }
-  const timestamp = nextUpdatedAt(current.updatedAt)
-  await db.spots.update(id, { deletedAt: timestamp, updatedAt: timestamp })
+  return db.transaction('rw', db.spots, async () => {
+    const current = await db.spots.get(id)
+    if (current === undefined) {
+      throw new NotFoundError('spot', id)
+    }
+    const timestamp = nextUpdatedAt(current.updatedAt)
+    await db.spots.update(id, { deletedAt: timestamp, updatedAt: timestamp })
+  })
 }
 
 /** Deshace un borrado logico. */
 export async function restoreSpot(id: Uuid): Promise<void> {
-  const current = await db.spots.get(id)
-  if (current === undefined) {
-    throw new NotFoundError('spot', id)
-  }
-  const timestamp = nextUpdatedAt(current.updatedAt)
-  await db.spots.update(id, { deletedAt: NOT_DELETED, updatedAt: timestamp })
+  return db.transaction('rw', db.spots, async () => {
+    const current = await db.spots.get(id)
+    if (current === undefined) {
+      throw new NotFoundError('spot', id)
+    }
+    const timestamp = nextUpdatedAt(current.updatedAt)
+    await db.spots.update(id, { deletedAt: NOT_DELETED, updatedAt: timestamp })
+  })
 }
 
 /** Las coordenadas caducan a los 30 dias. */
@@ -291,10 +302,17 @@ export async function listSpotsWithStaleCoords(at: Timestamp = now()): Promise<S
 /**
  * Anota que Google ya no reconoce el sitio. El spot y mis notas se conservan.
  *
- * No toca `updatedAt`, por lo mismo que `refreshCoordinatesIfStale`.
+ * Avanza `coordsUpdatedAt` y no `updatedAt`, por lo mismo que
+ * `refreshCoordinatesIfStale`.
  */
 export async function markPlaceMissing(id: Uuid): Promise<void> {
-  await db.spots.update(id, { placeMissingSince: now() })
+  await db.spots
+    .where('id')
+    .equals(id)
+    .modify((row) => {
+      row.placeMissingSince = now()
+      row.coordsUpdatedAt = nextUpdatedAt(row.coordsUpdatedAt)
+    })
 }
 
 /**
@@ -315,9 +333,10 @@ export async function markPlaceMissing(id: Uuid): Promise<void> {
  * guardamos lat/lng", la respuesta es no.
  * ============================================================================
  *
- * No toca `updatedAt`. Esa marca decide que version gana al importar una copia,
- * y un refresco automatico no puede imponerse a una nota que yo haya editado en
- * otro sitio.
+ * No toca `updatedAt`, que decide que version de mis datos gana al sincronizar o
+ * al importar una copia: un refresco automatico no puede imponerse a una nota que
+ * yo haya editado en otro sitio. Avanza su propio reloj, `coordsUpdatedAt`, para
+ * llegar igualmente a los demas dispositivos.
  *
  * @returns `true` si escribio, `false` si las coordenadas seguian vigentes.
  */
@@ -325,16 +344,25 @@ export async function refreshCoordinatesIfStale(
   spot: Spot,
   coords: { lat: number; lng: number },
 ): Promise<boolean> {
-  if (!areCoordsStale(spot)) {
-    return false
-  }
+  return db.transaction('rw', db.spots, async () => {
+    // Se relee: la sincronizacion puede haber traido unas mas nuevas, o el spot
+    // apuntar ya a otro sitio.
+    const row = await db.spots.get(spot.id)
+    if (
+      row === undefined ||
+      row.googlePlaceId !== spot.googlePlaceId ||
+      !areCoordsStale(toSpot(row))
+    ) {
+      return false
+    }
 
-  await db.spots.update(spot.id, {
-    lat: coords.lat,
-    lng: coords.lng,
-    coordsFetchedAt: now(),
-    placeMissingSince: null,
+    await db.spots.update(spot.id, {
+      lat: coords.lat,
+      lng: coords.lng,
+      coordsFetchedAt: now(),
+      placeMissingSince: null,
+      coordsUpdatedAt: nextUpdatedAt(row.coordsUpdatedAt),
+    })
+    return true
   })
-
-  return true
 }

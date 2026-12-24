@@ -17,6 +17,8 @@ import { SpotDetail } from './spots/SpotDetail'
 import { SpotsPanel } from './spots/SpotsPanel'
 import { SpotSelectionProvider } from './spots/SpotSelectionProvider'
 import type { SheetHeight } from './spots/sheetSnap'
+import { SyncBadge } from './sync/SyncBadge'
+import { SyncProvider } from './sync/SyncProvider'
 import { TakeoutFlow } from './takeout/TakeoutFlow'
 
 /** `places` alimenta el buscador del alta de spots. */
@@ -49,58 +51,67 @@ export default function App({ authCallback = null }: AppProps) {
     <APIProvider apiKey={result.config.apiKey} libraries={GOOGLE_MAPS_LIBRARIES}>
       <ConnectivityProvider>
         <AuthProvider callback={authCallback}>
-          <CoordsSweeper />
-          <SpotSelectionProvider>
-            {/* Va por dentro de la seleccion: al filtrar necesita poder deseleccionar
-              un spot que deje de verse. */}
-            <FilteredSpotsProvider>
-              {/* El mapa ocupa lo que dejan libre los paneles y nunca queda debajo:
-                Google exige que su logo y sus creditos se vean siempre. En movil
-                son dos filas, mapa y hoja; en escritorio, tres columnas. En las
-                pantallas estrechas los paneles derechos se ponen sobre la lista. */}
-              <div className="relative grid h-dvh w-full grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] overflow-hidden bg-slate-200 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:grid-rows-[minmax(0,1fr)]">
-                <div className="relative col-start-1 row-start-1 min-h-0 min-w-0 sm:col-start-2">
-                  <MapView
-                    mapId={result.config.mapId}
-                    onLocated={() => {
-                      setSheet('closed')
+          <SyncProvider>
+            <CoordsSweeper />
+            <SpotSelectionProvider>
+              {/* Va por dentro de la seleccion: al filtrar necesita poder deseleccionar
+                un spot que deje de verse. */}
+              <FilteredSpotsProvider>
+                {/* El mapa ocupa lo que dejan libre los paneles y nunca queda debajo:
+                  Google exige que su logo y sus creditos se vean siempre. En movil
+                  son dos filas, mapa y hoja; en escritorio, tres columnas. En las
+                  pantallas estrechas los paneles derechos se ponen sobre la lista. */}
+                <div className="relative grid h-dvh w-full grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] overflow-hidden bg-slate-200 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:grid-rows-[minmax(0,1fr)]">
+                  <div className="relative col-start-1 row-start-1 min-h-0 min-w-0 sm:col-start-2">
+                    <MapView
+                      mapId={result.config.mapId}
+                      onLocated={() => {
+                        setSheet('closed')
+                      }}
+                    />
+                    <div className="pointer-events-none absolute top-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-col items-start gap-2 *:pointer-events-auto">
+                      <ConnectionBadge />
+                      <SyncBadge
+                        onOpen={() => {
+                          setFlow('account')
+                        }}
+                      />
+                    </div>
+                  </div>
+                  <SpotsPanel
+                    snap={sheet}
+                    onSnapChange={setSheet}
+                    onAddSpot={() => {
+                      setFlow('add')
+                    }}
+                    onOpenAccount={() => {
+                      setFlow('account')
                     }}
                   />
-                  <ConnectionBadge />
+                  <AccountPanel
+                    open={flow === 'account'}
+                    onClose={() => {
+                      setFlow(null)
+                    }}
+                  />
+                  <AddSpotFlow
+                    open={flow === 'add'}
+                    onOpenChange={setOpen('add')}
+                    onImportList={() => {
+                      setFlow('paste')
+                    }}
+                    onImportTakeout={() => {
+                      setFlow('takeout')
+                    }}
+                  />
+                  <ImportListFlow open={flow === 'paste'} onOpenChange={setOpen('paste')} />
+                  <TakeoutFlow open={flow === 'takeout'} onOpenChange={setOpen('takeout')} />
+                  {/* Se abre sola cuando hay seleccion, venga de la lista o del mapa. */}
+                  <SpotDetail />
                 </div>
-                <SpotsPanel
-                  snap={sheet}
-                  onSnapChange={setSheet}
-                  onAddSpot={() => {
-                    setFlow('add')
-                  }}
-                  onOpenAccount={() => {
-                    setFlow('account')
-                  }}
-                />
-                <AccountPanel
-                  open={flow === 'account'}
-                  onClose={() => {
-                    setFlow(null)
-                  }}
-                />
-                <AddSpotFlow
-                  open={flow === 'add'}
-                  onOpenChange={setOpen('add')}
-                  onImportList={() => {
-                    setFlow('paste')
-                  }}
-                  onImportTakeout={() => {
-                    setFlow('takeout')
-                  }}
-                />
-                <ImportListFlow open={flow === 'paste'} onOpenChange={setOpen('paste')} />
-                <TakeoutFlow open={flow === 'takeout'} onOpenChange={setOpen('takeout')} />
-                {/* Se abre sola cuando hay seleccion, venga de la lista o del mapa. */}
-                <SpotDetail />
-              </div>
-            </FilteredSpotsProvider>
-          </SpotSelectionProvider>
+              </FilteredSpotsProvider>
+            </SpotSelectionProvider>
+          </SyncProvider>
         </AuthProvider>
       </ConnectivityProvider>
     </APIProvider>

@@ -20,8 +20,8 @@ declare
   samples constant text[][] := array[
     ['categories', 'label, color, icon, sort_order', $v$'Cafe', '#a16207', 'Coffee', 0$v$],
     ['spots',
-     'google_place_id, lat, lng, coords_fetched_at, name, category_id, tags, notes, visited, city, country',
-     $v$'place', 3.1, 101.7, 1, 'Spot', '00000000-0000-4000-8000-000000000003', '{}', 'privado', false, '', ''$v$],
+     'google_place_id, lat, lng, coords_fetched_at, coords_updated_at, name, category_id, tags, notes, visited, city, country',
+     $v$'place', 3.1, 101.7, 1, 1, 'Spot', '00000000-0000-4000-8000-000000000003', '{}', 'privado', false, '', ''$v$],
     ['photos', 'spot_id, caption, mime_type',
      $v$'00000000-0000-4000-8000-000000000003', '', 'image/png'$v$],
     ['trips', 'title, notes', $v$'Viaje', ''$v$],
@@ -81,7 +81,7 @@ begin
     -- Si una suya con el mismo id, pero sin poder regalarsela a nadie.
     execute add_row using berto, row_id;
     begin
-      execute format('update public.%I set user_id = $1, id = $2', tab) using ana, other_id;
+      execute format('update public.%I set user_id = $1, id = $2, updated_at = 2', tab) using ana, other_id;
       allowed := true;
     exception when insufficient_privilege then
       allowed := false;

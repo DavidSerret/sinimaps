@@ -64,35 +64,41 @@ export async function createCategory(input: CreateCategoryInput): Promise<Catego
 }
 
 export async function updateCategory(id: Uuid, changes: CategoryChanges): Promise<Category> {
-  const current = await db.categories.get(id)
-  if (current === undefined) {
-    throw new NotFoundError('category', id)
-  }
+  return db.transaction('rw', db.categories, async () => {
+    const current = await db.categories.get(id)
+    if (current === undefined) {
+      throw new NotFoundError('category', id)
+    }
 
-  const patch: Partial<CategoryRow> = { updatedAt: nextUpdatedAt(current.updatedAt) }
-  if (changes.label !== undefined) patch.label = changes.label
-  if (changes.color !== undefined) patch.color = changes.color
-  if (changes.icon !== undefined) patch.icon = changes.icon
-  if (changes.sortOrder !== undefined) patch.sortOrder = changes.sortOrder
+    const patch: Partial<CategoryRow> = { updatedAt: nextUpdatedAt(current.updatedAt) }
+    if (changes.label !== undefined) patch.label = changes.label
+    if (changes.color !== undefined) patch.color = changes.color
+    if (changes.icon !== undefined) patch.icon = changes.icon
+    if (changes.sortOrder !== undefined) patch.sortOrder = changes.sortOrder
 
-  await db.categories.update(id, patch)
-  return toCategory({ ...current, ...patch })
+    await db.categories.update(id, patch)
+    return toCategory({ ...current, ...patch })
+  })
 }
 
 export async function softDeleteCategory(id: Uuid): Promise<void> {
-  const current = await db.categories.get(id)
-  if (current === undefined) {
-    throw new NotFoundError('category', id)
-  }
-  const timestamp = nextUpdatedAt(current.updatedAt)
-  await db.categories.update(id, { deletedAt: timestamp, updatedAt: timestamp })
+  return db.transaction('rw', db.categories, async () => {
+    const current = await db.categories.get(id)
+    if (current === undefined) {
+      throw new NotFoundError('category', id)
+    }
+    const timestamp = nextUpdatedAt(current.updatedAt)
+    await db.categories.update(id, { deletedAt: timestamp, updatedAt: timestamp })
+  })
 }
 
 export async function restoreCategory(id: Uuid): Promise<void> {
-  const current = await db.categories.get(id)
-  if (current === undefined) {
-    throw new NotFoundError('category', id)
-  }
-  const timestamp = nextUpdatedAt(current.updatedAt)
-  await db.categories.update(id, { deletedAt: NOT_DELETED, updatedAt: timestamp })
+  return db.transaction('rw', db.categories, async () => {
+    const current = await db.categories.get(id)
+    if (current === undefined) {
+      throw new NotFoundError('category', id)
+    }
+    const timestamp = nextUpdatedAt(current.updatedAt)
+    await db.categories.update(id, { deletedAt: NOT_DELETED, updatedAt: timestamp })
+  })
 }

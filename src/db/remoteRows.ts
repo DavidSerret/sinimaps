@@ -13,7 +13,8 @@
  *
  * Las columnas se enumeran una a una a proposito. Un campo nuevo no llega a la
  * nube hasta que alguien lo escribe aqui, despues de contrastarlo con la
- * restriccion legal de DECISIONS.md. `user_id` no esta: lo pone el servidor.
+ * restriccion legal de DECISIONS.md. No estan `user_id`, que lo anade quien sube, ni
+ * `server_seq`, que lo pone el servidor.
  */
 import type { Category, Photo, Spot, Trip, TripStop } from './types'
 
@@ -34,6 +35,7 @@ export const SPOT_COLUMNS = {
   lng: 'lng',
   coordsFetchedAt: 'coords_fetched_at',
   placeMissingSince: 'place_missing_since',
+  coordsUpdatedAt: 'coords_updated_at',
   name: 'name',
   categoryId: 'category_id',
   tags: 'tags',

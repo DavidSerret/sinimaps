@@ -16,7 +16,7 @@ export function AccountSummary({ onOpen }: { onOpen: () => void }) {
       <p className="mt-1 text-xs break-words text-slate-500">
         {signedIn
           ? `Sesión iniciada como ${session.email}.`
-          : 'Opcional. La app funciona igual sin iniciar sesión.'}
+          : 'Opcional. Sirve para tener tus spots en todos tus dispositivos.'}
       </p>
       <button
         type="button"

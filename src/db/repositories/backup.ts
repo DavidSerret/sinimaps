@@ -7,10 +7,12 @@
 import type { Table } from 'dexie'
 
 import { db } from '../client'
+import type { Tie } from '../merge'
+import { mergeRow, mergeSpotRow } from '../merge'
 import type { CategoryRow, PhotoRow, RowBase, SpotRow, TripRow, TripStopRow } from '../rows'
-import { toCategory, toDeletedAt, toFlag, toPhoto, toSpot, toTrip, toTripStop } from '../rows'
+import { fromBase, fromSpot, toCategory, toPhoto, toSpot, toTrip, toTripStop } from '../rows'
 import { normalizeTags } from '../support'
-import type { Category, Photo, Spot, Syncable, Trip, TripStop, Uuid } from '../types'
+import type { Category, Photo, Spot, Trip, TripStop, Uuid } from '../types'
 
 /** Toda la base, incluidos los borrados logicos. */
 export interface Snapshot {
@@ -41,33 +43,32 @@ export async function readSnapshot(): Promise<Snapshot> {
   }))
 }
 
-function toRow<T extends Syncable>(record: T): Omit<T, 'deletedAt'> & { deletedAt: number } {
-  return { ...record, deletedAt: toDeletedAt(record.deletedAt) }
-}
-
 /**
  * Por cada id gana el `updatedAt` mas alto, y en caso de empate lo que ya
- * habia. Es la misma regla que necesitara la sincronizacion.
+ * habia. Las coordenadas de un spot se deciden aparte, con su propio reloj.
  */
 async function mergeTable<Row extends RowBase>(
   table: Table<Row, Uuid>,
   incoming: Row[],
   result: MergeResult,
+  merge: (local: Row, incoming: Row, tie: Tie) => Row = mergeRow,
 ): Promise<void> {
   const current = await table.bulkGet(incoming.map((row) => row.id))
 
-  const winners = incoming.filter((row, index) => {
+  const winners = incoming.flatMap((row, index) => {
     const existing = current[index]
     if (existing === undefined) {
       result.added += 1
-      return true
+      return row
     }
-    if (row.updatedAt > existing.updatedAt) {
-      result.updated += 1
-      return true
+    const merged = merge(existing, row, 'local')
+    // Los relojes solo avanzan si algo ha ganado.
+    if (JSON.stringify(merged) === JSON.stringify(existing)) {
+      result.unchanged += 1
+      return []
     }
-    result.unchanged += 1
-    return false
+    result.updated += 1
+    return merged
   })
 
   await table.bulkPut(winners)
@@ -80,23 +81,20 @@ export async function mergeSnapshot(snapshot: Snapshot): Promise<MergeResult> {
   await db.transaction('rw', TABLES, async () => {
     await mergeTable(
       db.categories as Table<CategoryRow, Uuid>,
-      snapshot.categories.map(toRow),
+      snapshot.categories.map(fromBase),
       result,
     )
     await mergeTable(
       db.spots as Table<SpotRow, Uuid>,
-      snapshot.spots.map((spot) => ({
-        ...toRow(spot),
-        tags: normalizeTags(spot.tags),
-        visited: toFlag(spot.visited),
-      })),
+      snapshot.spots.map((spot) => ({ ...fromSpot(spot), tags: normalizeTags(spot.tags) })),
       result,
+      mergeSpotRow,
     )
-    await mergeTable(db.photos as Table<PhotoRow, Uuid>, snapshot.photos.map(toRow), result)
-    await mergeTable(db.trips as Table<TripRow, Uuid>, snapshot.trips.map(toRow), result)
+    await mergeTable(db.photos as Table<PhotoRow, Uuid>, snapshot.photos.map(fromBase), result)
+    await mergeTable(db.trips as Table<TripRow, Uuid>, snapshot.trips.map(fromBase), result)
     await mergeTable(
       db.tripStops as Table<TripStopRow, Uuid>,
-      snapshot.tripStops.map(toRow),
+      snapshot.tripStops.map(fromBase),
       result,
     )
   })

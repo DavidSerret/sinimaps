@@ -10,6 +10,7 @@
  */
 import { useLiveQuery } from 'dexie-react-hooks'
 
+import { countPending } from './repositories/sync'
 import { listCategories } from './repositories/categories'
 import { listPhotosBySpot } from './repositories/photos'
 import type { SpotFilters } from './repositories/spots'
@@ -58,4 +59,15 @@ export function useTrip(id: Uuid | undefined): Trip | undefined {
 
 export function useTripStops(tripId: Uuid | undefined): TripStop[] | undefined {
   return useLiveQuery(async () => (tripId === undefined ? [] : listStopsByTrip(tripId)), [tripId])
+}
+
+const NOTHING_PENDING = { count: 0 }
+
+/** Cambios sin subir. Solo se consulta con `enabled`: sin sesion no hay adonde. */
+export function usePendingChanges(enabled: boolean): { count: number } {
+  return useLiveQuery(
+    () => (enabled ? countPending() : NOTHING_PENDING),
+    [enabled],
+    NOTHING_PENDING,
+  )
 }

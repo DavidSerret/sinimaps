@@ -44,13 +44,13 @@ coordinates, it is not stored.
 
 ### Local-first, with an optional account
 
-Everything runs in the browser. An optional Supabase project provides sign-in and
-an empty copy of the tables, in preparation for sync. **Nothing is synced yet**:
-no data is uploaded or downloaded, signed in or not.
+Everything runs in the browser. An optional Supabase project provides sign-in and a
+copy of the data, which keeps the user's devices in sync. Photos are not synced yet.
 
 - The app never waits for the account. Without Supabase settings, without a
   connection or without signing in, it works in local-only mode. Only the Google
   settings are required.
+- Signed out, nothing is uploaded or downloaded.
 - Without Supabase settings no sign-in is offered and its client is not downloaded.
 - Signing out affects only that device and leaves the local data untouched.
 
@@ -75,20 +75,58 @@ Data lives in IndexedDB, accessed through Dexie.
   also needs a migration, which inserts it only if missing and leaves the user's
   categories untouched.
 
-### A data model ready for sync
+### A data model designed for sync
 
-Sync is not implemented, but every stored entity is designed so that it can be
-added without a painful migration:
+Every stored entity has what syncing needs:
 
 - **Client-generated UUIDs** rather than auto-incrementing keys, so two devices
   cannot create colliding records.
 - **`createdAt` and `updatedAt`** in UTC. `updatedAt` always moves forward, even
-  for two writes within the same millisecond, so it can support last-write-wins.
+  for two writes within the same millisecond, which is what last-write-wins compares.
 - **Soft deletes** through `deletedAt`, so that deletions can be propagated.
 - **Fixed ids for the default categories**, so that every installation agrees on
-  them and a sync would not duplicate them.
+  them and syncing does not duplicate them.
 
 Any new entity must meet the same requirements.
+
+### Syncing between devices
+
+Each sync uploads what is pending and then downloads what is new. IndexedDB remains
+the source of truth for the app: a failed sync is shown and retried, and never blocks
+anything.
+
+- **The last write wins, row by row**, by comparing `updatedAt`. The server applies the
+  rule with triggers, so an older version that arrives late cannot replace a newer one.
+  The client applies it again to what it downloads. On a tie the server's version is
+  kept, so that all devices end up with the same one.
+- **Coordinates have their own clock.** `coordsUpdatedAt` covers `lat`, `lng`,
+  `coordsFetchedAt` and `placeMissingSince`. An automatic refresh advances only that
+  clock, so it reaches the other devices without winning over an edited note. If the
+  two versions of a spot point to different places, the coordinates go with the version
+  whose content wins.
+- **There is no separate queue.** For each row, `syncMarks` records the version the
+  server has, and any newer row is pending. A change is queued by the same write that
+  saves it, so closing the app halfway loses nothing. Repeating an upload is harmless.
+- **The cursor is `server_seq`**, a number the server assigns on every write, and there
+  is one per table. `updated_at` would not work: it is the device's time, so a change
+  made offline and uploaded a day later would be older than the cursor and be missed.
+  Writes by one user are serialised so that these numbers become visible in order.
+- **The first sync is not a special case.** With no marks everything local is pending,
+  and with no cursor everything remote is downloaded, so the result is the union.
+- **A browser's data belongs to one account.** Signing in with another one pauses
+  syncing until the user agrees to add the data to it.
+- **A row the server rejects does not hold back the rest.** Its batch is split until
+  the row is isolated. It stays pending and the error is shown.
+
+It syncs on sign-in, when the app is opened or returned to, when the connection
+comes back, two seconds after the last change, and on demand. Failures are retried
+after 5 seconds, then at growing intervals of up to 5 minutes.
+
+The comparison relies on each device's clock being roughly right. The same place saved
+separately on two devices is two spots, because their ids differ.
+
+The tests run two simulated devices, through the real Supabase client, against the
+migrations in an in-memory Postgres.
 
 ### The cloud schema
 
@@ -106,6 +144,8 @@ The migrations in `supabase/migrations/` create one table per entity:
 - **`photos` holds only the details of each photo, not the image.** Binary data
   belongs in file storage, which needs its own access policies. It has to be
   decided before photos are synced.
+- **`server_seq` exists only in the cloud**, on the tables that are synced. Triggers
+  set it, whatever the client sends.
 
 There are two boundaries between the stored forms of a record:
 
@@ -178,14 +218,16 @@ without Google Maps.
 
 ### Backups
 
-The data lives in a single browser, so exporting it to a file is the only
-backup. The JSON file holds every table, including soft-deleted records.
+Syncing is not a backup, because it also propagates deletions and mistakes. Without
+an account the data lives in a single browser. The exported JSON file holds every table, including soft-deleted records.
 
 - An import is validated in full with `zod` before anything is written, and runs
   in a single transaction. A damaged or altered file changes nothing.
 - Unknown fields are rejected, so Places content cannot enter through a file.
 - When an id exists on both sides, the record with the higher `updatedAt` wins.
-  A tie keeps the local one. A sync would need the same rule.
+  A tie keeps the local one. Coordinates are compared with their own clock, as when
+  syncing.
+- Files from version 1, which lack that clock, can still be imported.
 - Automatic coordinate refreshes do not change `updatedAt`, or they could win
   over a note edited elsewhere. For the same reason, the default categories
   carry a fixed past date, so a new browser's copies never win over edited ones.
@@ -196,7 +238,8 @@ backup. The JSON file holds every table, including soft-deleted records.
 
 ### Expired coordinates are swept at startup
 
-When the app starts with a connection, it looks for coordinates older than 30
+When the app starts with a connection, and after the first sync if there is a
+session, it looks for coordinates older than 30
 days and requests them again, one at a time and with a pause in between. It asks
 for `id` and `location` only, the cheapest fields that serve the purpose.
 Soft-deleted spots are included, because their coordinates are still on disk.
@@ -355,8 +398,8 @@ can stay stored beyond 30 days in these cases:
   refreshed the next time it starts with a connection.
 - They are in an exported file, which the app cannot update.
 
-The cloud tables have columns for coordinates but are empty. The 30-day limit
-applies to them too, and how to enforce it has to be decided before syncing.
+The 30-day limit applies to the copy in the cloud too. Any device that refreshes a
+spot updates it there, but if no device opens the app nothing does.
 
 ### Takeout place ids rely on an undocumented encoding
 

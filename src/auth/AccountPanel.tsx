@@ -4,6 +4,7 @@ import { useState } from 'react'
 
 import { useConnectivity } from '../connectivity/connectivityContext'
 import { FlowPanel } from '../spots/FlowPanel'
+import { SyncDetails } from '../sync/SyncDetails'
 import { GoogleLogo } from './GoogleLogo'
 import { useAuth } from './authContext'
 
@@ -241,6 +242,7 @@ export function AccountPanel({ open, onClose }: { open: boolean; onClose: () => 
               Sesión iniciada como <strong className="break-words">{session.email}</strong>. Seguirá
               abierta en este navegador hasta que la cierres.
             </p>
+            <SyncDetails />
             <button
               type="button"
               onClick={() => {
@@ -253,8 +255,9 @@ export function AccountPanel({ open, onClose }: { open: boolean; onClose: () => 
           </>
         )}
         <p className="border-t border-slate-200 pt-4 text-xs text-slate-500">
-          No hace falta cuenta para usar la app. Servirá para sincronizar tus spots entre
-          dispositivos, pero eso todavía no está activo: siguen solo en este navegador.
+          {signedIn
+            ? 'Tus spots se guardan en este navegador y se copian a tu cuenta. Las fotos todavía no se sincronizan. Al cerrar la sesión, lo que hay aquí se queda.'
+            : 'No hace falta cuenta para usar la app. Sirve para tener los mismos spots en todos tus dispositivos: al entrar, los de aquí se suman a los de tu cuenta.'}
         </p>
       </div>
     </FlowPanel>

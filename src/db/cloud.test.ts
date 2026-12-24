@@ -1,13 +1,11 @@
 // @vitest-environment node
 /**
  * Las migraciones de Supabase, ejecutadas en un Postgres de verdad (PGlite).
- *
- * De Supabase solo se imita lo que las migraciones usan: los roles, `auth.users`,
- * `auth.uid()` y sus permisos por defecto, que conceden todo a todos.
  */
-import { PGlite } from '@electric-sql/pglite'
+import type { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
+import { createCloud } from '../test-support/cloud'
 import {
   CATEGORY_COLUMNS,
   PHOTO_COLUMNS,
@@ -22,11 +20,6 @@ import type { SpotRow } from './rows'
 import { toSpot } from './rows'
 import type { Spot } from './types'
 
-const migrations = import.meta.glob<string>('../../supabase/migrations/*.sql', {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-})
 const checks = import.meta.glob<string>('../../supabase/checks/*.sql', {
   query: '?raw',
   import: 'default',
@@ -44,25 +37,10 @@ const TABLES = {
 const NAMES = Object.keys(TABLES)
 const USER = '11111111-1111-4111-8111-111111111111'
 
-const SUPABASE = `
-  create role anon;
-  create role authenticated;
-  create schema auth;
-  create table auth.users (id uuid primary key, email text);
-  create function auth.uid() returns uuid language sql stable as
-    $$ select (nullif(current_setting('request.jwt.claims', true), '')::json ->> 'sub')::uuid $$;
-  grant usage on schema auth, public to anon, authenticated;
-  alter default privileges in schema public grant all on tables to anon, authenticated;
-`
-
 let pg: PGlite
 
 beforeAll(async () => {
-  pg = await PGlite.create()
-  await pg.exec(SUPABASE)
-  for (const [, sql] of Object.entries(migrations).sort(([a], [b]) => a.localeCompare(b))) {
-    await pg.exec(sql)
-  }
+  pg = await createCloud()
   await pg.query('insert into auth.users (id) values ($1)', [USER])
 }, 60_000)
 
@@ -133,7 +111,9 @@ describe('frontera con el cliente', () => {
        where table_schema = 'public' and table_name = $1`,
       [table],
     )
-    expect(rows.map((row) => row.name).sort()).toEqual(['user_id', ...Object.values(map)].sort())
+    // `server_seq` lo pone el servidor. Las fotos aun no se sincronizan.
+    const own = table === 'photos' ? ['user_id'] : ['user_id', 'server_seq']
+    expect(rows.map((row) => row.name).sort()).toEqual([...own, ...Object.values(map)].sort())
   })
 
   const DISK: SpotRow = {
@@ -146,6 +126,7 @@ describe('frontera con el cliente', () => {
     lng: 101.71170000000001,
     coordsFetchedAt: 1_798_000_000_001,
     placeMissingSince: null,
+    coordsUpdatedAt: 1_798_000_000_002,
     name: 'Las Torres',
     categoryId: '94798877-946f-4198-a2e1-842665033f95',
     tags: ['vistas', 'con "comillas", y coma'],

@@ -65,35 +65,41 @@ export async function createTripStop(input: CreateTripStopInput): Promise<TripSt
 }
 
 export async function updateTripStop(id: Uuid, changes: TripStopChanges): Promise<TripStop> {
-  const current = await db.tripStops.get(id)
-  if (current === undefined) {
-    throw new NotFoundError('tripStop', id)
-  }
+  return db.transaction('rw', db.tripStops, async () => {
+    const current = await db.tripStops.get(id)
+    if (current === undefined) {
+      throw new NotFoundError('tripStop', id)
+    }
 
-  const patch: Partial<TripStopRow> = { updatedAt: nextUpdatedAt(current.updatedAt) }
-  if (changes.dayIndex !== undefined) patch.dayIndex = changes.dayIndex
-  if (changes.sortOrder !== undefined) patch.sortOrder = changes.sortOrder
-  if (changes.arrivalTime !== undefined) patch.arrivalTime = changes.arrivalTime
-  if (changes.notes !== undefined) patch.notes = changes.notes
+    const patch: Partial<TripStopRow> = { updatedAt: nextUpdatedAt(current.updatedAt) }
+    if (changes.dayIndex !== undefined) patch.dayIndex = changes.dayIndex
+    if (changes.sortOrder !== undefined) patch.sortOrder = changes.sortOrder
+    if (changes.arrivalTime !== undefined) patch.arrivalTime = changes.arrivalTime
+    if (changes.notes !== undefined) patch.notes = changes.notes
 
-  await db.tripStops.update(id, patch)
-  return toTripStop({ ...current, ...patch })
+    await db.tripStops.update(id, patch)
+    return toTripStop({ ...current, ...patch })
+  })
 }
 
 export async function softDeleteTripStop(id: Uuid): Promise<void> {
-  const current = await db.tripStops.get(id)
-  if (current === undefined) {
-    throw new NotFoundError('tripStop', id)
-  }
-  const timestamp = nextUpdatedAt(current.updatedAt)
-  await db.tripStops.update(id, { deletedAt: timestamp, updatedAt: timestamp })
+  return db.transaction('rw', db.tripStops, async () => {
+    const current = await db.tripStops.get(id)
+    if (current === undefined) {
+      throw new NotFoundError('tripStop', id)
+    }
+    const timestamp = nextUpdatedAt(current.updatedAt)
+    await db.tripStops.update(id, { deletedAt: timestamp, updatedAt: timestamp })
+  })
 }
 
 export async function restoreTripStop(id: Uuid): Promise<void> {
-  const current = await db.tripStops.get(id)
-  if (current === undefined) {
-    throw new NotFoundError('tripStop', id)
-  }
-  const timestamp = nextUpdatedAt(current.updatedAt)
-  await db.tripStops.update(id, { deletedAt: NOT_DELETED, updatedAt: timestamp })
+  return db.transaction('rw', db.tripStops, async () => {
+    const current = await db.tripStops.get(id)
+    if (current === undefined) {
+      throw new NotFoundError('tripStop', id)
+    }
+    const timestamp = nextUpdatedAt(current.updatedAt)
+    await db.tripStops.update(id, { deletedAt: NOT_DELETED, updatedAt: timestamp })
+  })
 }

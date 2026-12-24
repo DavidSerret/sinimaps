@@ -15,7 +15,7 @@ export type Timestamp = number
 /**
  * Campos comunes a todas las entidades.
  *
- * Son los que permiten una sincronizacion futura sin migracion traumatica:
+ * Son los que necesita la sincronizacion:
  * id global estable, marcas de tiempo y borrado logico.
  */
 export interface Syncable {
@@ -49,6 +49,11 @@ export interface Spot extends Syncable {
    * que ha dejado de resolver. Se borra sola si el sitio vuelve a responder.
    */
   placeMissingSince: Timestamp | null
+  /**
+   * Reloj de `lat`, `lng`, `coordsFetchedAt` y `placeMissingSince`, aparte de
+   * `updatedAt`: el refresco automatico se propaga sin ganarle a lo que edito yo.
+   */
+  coordsUpdatedAt: Timestamp
   /** Copia editable del usuario, no el nombre devuelto por Places. */
   name: string
   categoryId: Uuid

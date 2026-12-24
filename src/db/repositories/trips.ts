@@ -57,35 +57,41 @@ export async function createTrip(input: CreateTripInput): Promise<Trip> {
 }
 
 export async function updateTrip(id: Uuid, changes: TripChanges): Promise<Trip> {
-  const current = await db.trips.get(id)
-  if (current === undefined) {
-    throw new NotFoundError('trip', id)
-  }
+  return db.transaction('rw', db.trips, async () => {
+    const current = await db.trips.get(id)
+    if (current === undefined) {
+      throw new NotFoundError('trip', id)
+    }
 
-  const patch: Partial<TripRow> = { updatedAt: nextUpdatedAt(current.updatedAt) }
-  if (changes.title !== undefined) patch.title = changes.title
-  if (changes.startDate !== undefined) patch.startDate = changes.startDate
-  if (changes.endDate !== undefined) patch.endDate = changes.endDate
-  if (changes.notes !== undefined) patch.notes = changes.notes
+    const patch: Partial<TripRow> = { updatedAt: nextUpdatedAt(current.updatedAt) }
+    if (changes.title !== undefined) patch.title = changes.title
+    if (changes.startDate !== undefined) patch.startDate = changes.startDate
+    if (changes.endDate !== undefined) patch.endDate = changes.endDate
+    if (changes.notes !== undefined) patch.notes = changes.notes
 
-  await db.trips.update(id, patch)
-  return toTrip({ ...current, ...patch })
+    await db.trips.update(id, patch)
+    return toTrip({ ...current, ...patch })
+  })
 }
 
 export async function softDeleteTrip(id: Uuid): Promise<void> {
-  const current = await db.trips.get(id)
-  if (current === undefined) {
-    throw new NotFoundError('trip', id)
-  }
-  const timestamp = nextUpdatedAt(current.updatedAt)
-  await db.trips.update(id, { deletedAt: timestamp, updatedAt: timestamp })
+  return db.transaction('rw', db.trips, async () => {
+    const current = await db.trips.get(id)
+    if (current === undefined) {
+      throw new NotFoundError('trip', id)
+    }
+    const timestamp = nextUpdatedAt(current.updatedAt)
+    await db.trips.update(id, { deletedAt: timestamp, updatedAt: timestamp })
+  })
 }
 
 export async function restoreTrip(id: Uuid): Promise<void> {
-  const current = await db.trips.get(id)
-  if (current === undefined) {
-    throw new NotFoundError('trip', id)
-  }
-  const timestamp = nextUpdatedAt(current.updatedAt)
-  await db.trips.update(id, { deletedAt: NOT_DELETED, updatedAt: timestamp })
+  return db.transaction('rw', db.trips, async () => {
+    const current = await db.trips.get(id)
+    if (current === undefined) {
+      throw new NotFoundError('trip', id)
+    }
+    const timestamp = nextUpdatedAt(current.updatedAt)
+    await db.trips.update(id, { deletedAt: NOT_DELETED, updatedAt: timestamp })
+  })
 }

@@ -6,7 +6,7 @@
 
 A personal web app for saving and revisiting travel spots on a world map,
 starting with Kuala Lumpur. Built for a single user, with no collaboration.
-Signing in is optional and does not sync anything yet. The app's interface is in Spanish.
+Signing in is optional and keeps your spots in sync between devices. The app's interface is in Spanish.
 
 It can be installed as an app and opened without a connection: saved spots, notes
 and positions stay available in the list, while the map and Google's data need
@@ -95,12 +95,13 @@ Do these three things before making the app reachable:
 
 ## Supabase setup (optional)
 
-Supabase provides sign-in and the tables that a future sync will use. Without it,
-the app works in local-only mode.
+Supabase provides sign-in and keeps a copy of the data to sync your devices. Without
+it, the app works in local-only mode.
 
 1. Create a project. Copy its URL to `VITE_SUPABASE_URL` and its **publishable**
    key (or the older `anon` key) to `VITE_SUPABASE_ANON_KEY`.
 2. In the **SQL Editor**, run each file in `supabase/migrations/`, in order.
+   After updating the app, run only the new ones: each file can be run once.
 3. Run `supabase/checks/row_level_security.sql`. It must end with "Correcto". It
    checks that one user cannot reach another's rows and leaves nothing behind.
 4. In **Authentication > URL Configuration**, set the Site URL to
@@ -139,6 +140,16 @@ here.
 
 Supabase's built-in email service only delivers to members of the project's team and
 sends two messages per hour. The app only uses it to recover a password.
+
+## Syncing between devices
+
+Sign in with the same account on each device. The first sync merges what is on the
+device with what is in the account, and nothing is lost on either side. From then on
+it happens by itself, and changes made offline are uploaded when the connection comes
+back. If the same record was edited on two devices, the latest edit is kept.
+
+The map shows whether everything is synced. The account panel has the details and a
+**Sincronizar ahora** button. Photos are not synced yet.
 
 ## Adding several spots at once
 
@@ -185,7 +196,8 @@ Use a backup to bring over spots saved on `localhost`.
 
 ## Backups
 
-All data lives in a single browser. The **Copia de seguridad** section below the
+Without an account, all data lives in a single browser. With one, deletions are synced
+too, so a copy is still worth having. The **Copia de seguridad** section below the
 list exports everything to a JSON file and imports it back. Importing merges: for
 each record, the most recently edited version is kept. A damaged or altered file
 is rejected without changing anything.
@@ -195,7 +207,7 @@ is rejected without changing anything.
 ### Databases created by early versions
 
 The default categories now have **fixed ids** in the code, so that they are
-identical on every device if sync is ever added. They are only created together
+identical on every device when syncing. They are only created together
 with the database, so a database from before that change keeps its old random ids.
 
 If you opened the app before then, delete the database once from the browser
@@ -226,12 +238,14 @@ indexedDB.deleteDatabase('sinimaps')
 src/
   db/            Dexie schema and repositories (the only access to IndexedDB)
   auth/          optional sign-in with Supabase
+  sync/          syncing between devices
   map/           map components
   spots/         spot UI
   places/        Google Places client and coordinate sweep
   backup/        export and import
   connectivity/  connection status
   lib/           utilities
+  test-support/  in-memory cloud for the tests
 supabase/
   migrations/    cloud tables and their security policies
   checks/        security check, also run by the tests

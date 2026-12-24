@@ -2,7 +2,7 @@
 import type { MergeResult } from '../db/repositories/backup'
 import { mergeSnapshot, readSnapshot } from '../db/repositories/backup'
 import type { Backup } from './schema'
-import { BACKUP_APP, BACKUP_VERSION, backupSchema } from './schema'
+import { BACKUP_APP, BACKUP_VERSION, backupSchema, backupV1Schema } from './schema'
 
 /** El fichero no sirve. El mensaje es para mostrarlo tal cual. */
 export class BackupError extends Error {
@@ -67,7 +67,7 @@ function parseBackup(text: string): Backup {
     )
   }
 
-  const parsed = backupSchema.safeParse(raw)
+  const parsed = (header.version === 1 ? backupV1Schema : backupSchema).safeParse(raw)
   if (!parsed.success) {
     const path = parsed.error.issues[0]?.path.join('.') ?? ''
     throw new BackupError(

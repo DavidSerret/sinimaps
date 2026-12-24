@@ -11,7 +11,8 @@
 import { z } from 'zod'
 
 export const BACKUP_APP = 'sinimaps'
-export const BACKUP_VERSION = 1
+/** La 2 anade `coordsUpdatedAt` a los spots. */
+export const BACKUP_VERSION = 2
 
 const timestamp = z.int().nonnegative()
 
@@ -22,7 +23,7 @@ const syncable = {
   deletedAt: z.int().positive().nullable(),
 }
 
-const spot = z.strictObject({
+const spotV1 = z.strictObject({
   ...syncable,
   googlePlaceId: z.string().min(1),
   lat: z.number().min(-90).max(90),
@@ -38,6 +39,8 @@ const spot = z.strictObject({
   city: z.string(),
   country: z.string(),
 })
+
+const spot = spotV1.extend({ coordsUpdatedAt: timestamp })
 
 const category = z.strictObject({
   ...syncable,
@@ -93,5 +96,17 @@ export const backupSchema = z.strictObject({
   trips: table(trip),
   tripStops: table(tripStop),
 })
+
+/** Las copias de la version 1, con el reloj que les habria puesto la migracion. */
+export const backupV1Schema = backupSchema
+  .extend({ version: z.literal(1), spots: table(spotV1) })
+  .transform((backup): Backup => ({
+    ...backup,
+    version: BACKUP_VERSION,
+    spots: backup.spots.map((old) => ({
+      ...old,
+      coordsUpdatedAt: Math.max(old.coordsFetchedAt, old.placeMissingSince ?? 0),
+    })),
+  }))
 
 export type Backup = z.infer<typeof backupSchema>

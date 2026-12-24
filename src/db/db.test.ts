@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import { db } from './client'
 import { COORDS_MAX_AGE_MS, NOT_DELETED } from './constants'
-import type { CategoryRow } from './rows'
+import type { CategoryRow, SpotRow } from './rows'
 import {
   createPhoto,
   createSpot,
@@ -299,10 +299,10 @@ describe('refresco de coordenadas caducadas', () => {
 })
 
 describe('migraciones', () => {
-  it('una base de la version 1 conserva sus spots y gana placeMissingSince', async () => {
+  it('una base de la version 1 conserva sus spots y gana los campos nuevos', async () => {
     const created = await createSampleSpot()
     const row = await db.spots.get(created.id)
-    const { placeMissingSince: _added, ...oldRow } = row ?? { placeMissingSince: null }
+    const { placeMissingSince: _missing, coordsUpdatedAt: _clock, ...oldRow } = row as SpotRow
     await db.delete()
 
     // La base tal y como la dejaba la version anterior.
@@ -319,7 +319,11 @@ describe('migraciones', () => {
 
     await db.open()
 
-    expect(await db.spots.get(created.id)).toEqual({ ...oldRow, placeMissingSince: null })
+    expect(await db.spots.get(created.id)).toEqual({
+      ...oldRow,
+      placeMissingSince: null,
+      coordsUpdatedAt: oldRow.coordsFetchedAt,
+    })
   })
 
   // Cada version, con las categorias que le faltan y sus etiquetas en orden.
@@ -360,7 +364,7 @@ describe('migraciones', () => {
     }
 
     async function openFromOldVersion(rows: CategoryRow[]): Promise<void> {
-      // Los indices salen de la base actual: las versiones 3 y 4 no los cambian.
+      // Los indices salen de la base actual: las versiones posteriores no los cambian.
       const stores = Object.fromEntries(
         db.tables.map(({ name, schema }) => [
           name,
@@ -376,7 +380,7 @@ describe('migraciones', () => {
       old.close()
 
       await db.open()
-      expect(db.verno).toBe(4)
+      expect(db.verno).toBe(5)
     }
 
     it('anade las nuevas al final y deja las demas exactamente como estaban', async () => {

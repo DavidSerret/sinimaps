@@ -6,15 +6,18 @@
 import { useEffect } from 'react'
 
 import { useConnectivity } from '../connectivity/connectivityContext'
+import { useSync } from '../sync/syncContext'
 import { sweepStaleCoords } from './coordsSweep'
 import { usePlaceLocationFetcher } from './hooks'
 
 export function CoordsSweeper() {
   const { online } = useConnectivity()
   const fetchLocation = usePlaceLocationFetcher()
+  // Otro dispositivo puede haberlas refrescado ya: esperar ahorra peticiones.
+  const { settled } = useSync()
 
   useEffect(() => {
-    if (!online || fetchLocation === null) {
+    if (!online || !settled || fetchLocation === null) {
       return
     }
 
@@ -26,7 +29,7 @@ export function CoordsSweeper() {
     return () => {
       controller.abort()
     }
-  }, [online, fetchLocation])
+  }, [online, settled, fetchLocation])
 
   return null
 }

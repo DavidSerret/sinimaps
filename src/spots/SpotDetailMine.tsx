@@ -26,6 +26,33 @@ interface SpotDetailMineProps {
 }
 
 /**
+ * El texto de un campo mientras se edita.
+ *
+ * Sin editar, muestra siempre lo guardado, que puede cambiar solo: la
+ * sincronizacion trae lo escrito en otro dispositivo. Salir de un campo que no se
+ * ha tocado no debe guardar nada, o devolveria el texto antiguo.
+ */
+function useDraft(saved: string) {
+  const [draft, setDraft] = useState<{ text: string; from: string; settled: boolean } | null>(null)
+  // Una vez guardado, se deja de usar en cuanto llega el valor nuevo.
+  const active = draft === null || (draft.settled && draft.from !== saved) ? null : draft
+
+  return {
+    value: active?.text ?? saved,
+    edited: active !== null,
+    edit: (text: string) => {
+      setDraft({ text, from: saved, settled: false })
+    },
+    settle: () => {
+      setDraft(active && { ...active, from: saved, settled: true })
+    },
+    discard: () => {
+      setDraft(null)
+    },
+  }
+}
+
+/**
  * Los campos de texto son estado local mientras se editan y solo se guardan al
  * salir del campo. Para que ese estado se reinicie al cambiar de spot, el padre
  * monta este componente con key={spot.id}: React lo remonta y los
@@ -39,9 +66,9 @@ interface SpotDetailMineProps {
 export function SpotDetailMine({ spot, onDeleted }: SpotDetailMineProps) {
   const categories = useCategories()
 
-  const [name, setName] = useState(spot.name)
-  const [rawTags, setRawTags] = useState(spot.tags.join(', '))
-  const [notes, setNotes] = useState(spot.notes)
+  const name = useDraft(spot.name)
+  const rawTags = useDraft(spot.tags.join(', '))
+  const notes = useDraft(spot.notes)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -76,20 +103,19 @@ export function SpotDetailMine({ spot, onDeleted }: SpotDetailMineProps) {
           <input
             id="detail-name"
             type="text"
-            value={name}
+            value={name.value}
             onChange={(event) => {
-              setName(event.target.value)
+              name.edit(event.target.value)
             }}
             onBlur={() => {
-              const trimmed = name.trim()
+              const trimmed = name.value.trim()
               // Sin nombre no se guarda: se revierte al que ya habia.
-              if (trimmed === '') {
-                setName(spot.name)
+              if (!name.edited || trimmed === '' || trimmed === spot.name) {
+                name.discard()
                 return
               }
-              if (trimmed !== spot.name) {
-                save({ name: trimmed })
-              }
+              name.settle()
+              save({ name: trimmed })
             }}
             className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 focus:outline-none"
           />
@@ -137,15 +163,18 @@ export function SpotDetailMine({ spot, onDeleted }: SpotDetailMineProps) {
           <input
             id="detail-tags"
             type="text"
-            value={rawTags}
+            value={rawTags.value}
             onChange={(event) => {
-              setRawTags(event.target.value)
+              rawTags.edit(event.target.value)
             }}
             onBlur={() => {
-              const parsed = parseTags(rawTags)
-              if (parsed.join('\0') !== spot.tags.join('\0')) {
-                save({ tags: parsed })
+              const parsed = parseTags(rawTags.value)
+              if (!rawTags.edited || parsed.join('\0') === spot.tags.join('\0')) {
+                rawTags.discard()
+                return
               }
+              rawTags.settle()
+              save({ tags: parsed })
             }}
             placeholder="separadas, por, comas"
             className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 focus:outline-none"
@@ -158,14 +187,17 @@ export function SpotDetailMine({ spot, onDeleted }: SpotDetailMineProps) {
           </label>
           <textarea
             id="detail-notes"
-            value={notes}
+            value={notes.value}
             onChange={(event) => {
-              setNotes(event.target.value)
+              notes.edit(event.target.value)
             }}
             onBlur={() => {
-              if (notes.trim() !== spot.notes) {
-                save({ notes: notes.trim() })
+              if (!notes.edited || notes.value.trim() === spot.notes) {
+                notes.discard()
+                return
               }
+              notes.settle()
+              save({ notes: notes.value.trim() })
             }}
             rows={4}
             className="mt-1 w-full resize-y rounded-lg border border-slate-300 px-3 py-2 text-slate-900 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 focus:outline-none"

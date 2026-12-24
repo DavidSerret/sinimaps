@@ -17,18 +17,20 @@ export interface Connection {
 }
 
 /**
- * El correo de la sesion guardada, o `null` si no hay ninguna.
+ * De quien es la sesion guardada, o `null` si no hay ninguna.
  *
  * Permite mostrarla abierta al instante y sin red: el cliente tarda en cargarse y,
  * si el token ha caducado, necesita conexion para renovarlo.
  */
-export function readStoredEmail(): string | null {
+export function readStoredUser(): { userId: string; email: string } | null {
   try {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as {
-      user?: { email?: unknown }
+      user?: { id?: unknown; email?: unknown }
     } | null
-    const email = stored?.user?.email
-    return typeof email === 'string' ? email : null
+    const { id, email } = stored?.user ?? {}
+    return typeof id === 'string'
+      ? { userId: id, email: typeof email === 'string' ? email : '' }
+      : null
   } catch {
     return null
   }

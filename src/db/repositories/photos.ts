@@ -63,32 +63,38 @@ export async function createPhoto(input: CreatePhotoInput): Promise<Photo> {
 }
 
 export async function updatePhoto(id: Uuid, changes: PhotoChanges): Promise<Photo> {
-  const current = await db.photos.get(id)
-  if (current === undefined) {
-    throw new NotFoundError('photo', id)
-  }
+  return db.transaction('rw', db.photos, async () => {
+    const current = await db.photos.get(id)
+    if (current === undefined) {
+      throw new NotFoundError('photo', id)
+    }
 
-  const patch: Partial<PhotoRow> = { updatedAt: nextUpdatedAt(current.updatedAt) }
-  if (changes.caption !== undefined) patch.caption = changes.caption
+    const patch: Partial<PhotoRow> = { updatedAt: nextUpdatedAt(current.updatedAt) }
+    if (changes.caption !== undefined) patch.caption = changes.caption
 
-  await db.photos.update(id, patch)
-  return toPhoto({ ...current, ...patch })
+    await db.photos.update(id, patch)
+    return toPhoto({ ...current, ...patch })
+  })
 }
 
 export async function softDeletePhoto(id: Uuid): Promise<void> {
-  const current = await db.photos.get(id)
-  if (current === undefined) {
-    throw new NotFoundError('photo', id)
-  }
-  const timestamp = nextUpdatedAt(current.updatedAt)
-  await db.photos.update(id, { deletedAt: timestamp, updatedAt: timestamp })
+  return db.transaction('rw', db.photos, async () => {
+    const current = await db.photos.get(id)
+    if (current === undefined) {
+      throw new NotFoundError('photo', id)
+    }
+    const timestamp = nextUpdatedAt(current.updatedAt)
+    await db.photos.update(id, { deletedAt: timestamp, updatedAt: timestamp })
+  })
 }
 
 export async function restorePhoto(id: Uuid): Promise<void> {
-  const current = await db.photos.get(id)
-  if (current === undefined) {
-    throw new NotFoundError('photo', id)
-  }
-  const timestamp = nextUpdatedAt(current.updatedAt)
-  await db.photos.update(id, { deletedAt: NOT_DELETED, updatedAt: timestamp })
+  return db.transaction('rw', db.photos, async () => {
+    const current = await db.photos.get(id)
+    if (current === undefined) {
+      throw new NotFoundError('photo', id)
+    }
+    const timestamp = nextUpdatedAt(current.updatedAt)
+    await db.photos.update(id, { deletedAt: NOT_DELETED, updatedAt: timestamp })
+  })
 }

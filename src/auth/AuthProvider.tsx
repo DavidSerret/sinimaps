@@ -12,7 +12,7 @@ import type { Auth, Session } from './authContext'
 import { AuthContext } from './authContext'
 import type { AuthCallback } from './callback'
 import type { Connection } from './client'
-import { connect, readStoredEmail } from './client'
+import { connect, readStoredUser } from './client'
 import { readSupabaseConfig } from './config'
 import { CONFIRMATION_PENDING, authMessage } from './messages'
 
@@ -24,12 +24,12 @@ function returnUrl(): string {
 function toSession(session: SupabaseSession | null): Session {
   return session === null
     ? { status: 'signedOut' }
-    : { status: 'signedIn', email: session.user.email ?? '' }
+    : { status: 'signedIn', userId: session.user.id, email: session.user.email ?? '' }
 }
 
 function storedSession(): Session {
-  const email = readStoredEmail()
-  return email === null ? { status: 'signedOut' } : { status: 'signedIn', email }
+  const user = readStoredUser()
+  return user === null ? { status: 'signedOut' } : { status: 'signedIn', ...user }
 }
 
 interface AuthProviderProps {
@@ -160,6 +160,14 @@ export function AuthProvider({ callback = null, children }: AuthProviderProps) {
           return null
         })
         setRecovering(false)
+      },
+      getClient: async () => {
+        try {
+          return (await connection.current)?.client ?? null
+        } catch {
+          // Ya se ha avisado al conectar.
+          return null
+        }
       },
     } satisfies Partial<Auth>
   }, [])

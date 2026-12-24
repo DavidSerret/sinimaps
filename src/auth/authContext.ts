@@ -1,4 +1,5 @@
 /** Estado de la sesion: contrato y hook. */
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { createContext, useContext } from 'react'
 
 export type Session =
@@ -7,7 +8,7 @@ export type Session =
   /** Volviendo de Google o del correo. */
   | { status: 'loading' }
   | { status: 'signedOut' }
-  | { status: 'signedIn'; email: string }
+  | { status: 'signedIn'; userId: string; email: string }
 
 /** Devuelve el error para el usuario, o `null` si ha ido bien. */
 export type AuthAction<Args extends unknown[]> = (...args: Args) => Promise<string | null>
@@ -27,6 +28,8 @@ export interface Auth {
   setPassword: AuthAction<[password: string]>
   /** Cierra la sesion solo en este dispositivo. No toca los datos locales. */
   signOut: () => Promise<void>
+  /** Para la sincronizacion. `null` si no se ha podido cargar. */
+  getClient: () => Promise<SupabaseClient | null>
 }
 
 const nothing = () => Promise.resolve(null)
@@ -41,6 +44,7 @@ export const AuthContext = createContext<Auth>({
   requestPasswordReset: nothing,
   setPassword: nothing,
   signOut: () => Promise.resolve(),
+  getClient: nothing,
 })
 
 export function useAuth(): Auth {

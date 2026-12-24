@@ -6,7 +6,7 @@
 
 Web app personal para guardar y consultar spots de viaje sobre un mapa mundial,
 empezando por Kuala Lumpur. Uso individual, sin colaboración.
-Iniciar sesión es opcional y todavía no sincroniza nada.
+Iniciar sesión es opcional y mantiene tus spots sincronizados entre dispositivos.
 La interfaz de la app está en español.
 
 Se puede instalar como aplicación y abrir sin conexión: los spots guardados, sus
@@ -100,12 +100,13 @@ Haz estas tres cosas antes de dejar la app accesible:
 
 ## Configuración de Supabase (opcional)
 
-Supabase aporta el inicio de sesión y las tablas que usará la futura
-sincronización. Sin él, la app funciona en modo solo local.
+Supabase aporta el inicio de sesión y guarda una copia de los datos para sincronizar
+tus dispositivos. Sin él, la app funciona en modo solo local.
 
 1. Crea un proyecto. Copia su URL en `VITE_SUPABASE_URL` y su clave **publishable**
    (o la antigua `anon`) en `VITE_SUPABASE_ANON_KEY`.
 2. En el **SQL Editor**, ejecuta cada fichero de `supabase/migrations/`, en orden.
+   Al actualizar la app, ejecuta solo los nuevos: cada fichero se ejecuta una vez.
 3. Ejecuta `supabase/checks/row_level_security.sql`. Tiene que terminar con
    "Correcto". Comprueba que un usuario no alcanza las filas de otro y no deja
    rastro.
@@ -145,6 +146,17 @@ saltan y nunca deben usarse aquí.
 
 El correo integrado de Supabase solo llega a los miembros del equipo del proyecto y
 envía dos mensajes por hora. La app solo lo usa para recuperar la contraseña.
+
+## Sincronizar entre dispositivos
+
+Inicia sesión con la misma cuenta en cada dispositivo. La primera sincronización
+fusiona lo que hay en el dispositivo con lo que hay en la cuenta, sin perder nada de
+ninguno de los dos lados. A partir de ahí ocurre sola, y los cambios hechos sin conexión
+suben al recuperarla. Si el mismo registro se editó en dos dispositivos, se conserva la
+última edición.
+
+El mapa muestra si está todo sincronizado. El panel de la cuenta tiene los detalles y el
+botón **Sincronizar ahora**. Las fotos todavía no se sincronizan.
 
 ## Añadir varios spots a la vez
 
@@ -193,7 +205,8 @@ Usa una copia de seguridad para llevarte los spots guardados en `localhost`.
 
 ## Copias de seguridad
 
-Todos los datos viven en un solo navegador. La sección **Copia de seguridad**,
+Sin cuenta, todos los datos viven en un solo navegador. Con ella, los borrados también
+se sincronizan, así que sigue conviniendo tener una copia. La sección **Copia de seguridad**,
 bajo la lista, exporta todo a un fichero JSON y lo vuelve a importar. Al importar
 se fusiona: de cada registro se conserva la versión editada más recientemente. Un
 fichero dañado o modificado se rechaza sin cambiar nada.
@@ -203,7 +216,7 @@ fichero dañado o modificado se rechaza sin cambiar nada.
 ### Hay que borrarla una vez
 
 Las categorías por defecto pasaron a tener **ids fijos** en el código, para que
-sean idénticas en todos los dispositivos cuando exista sincronización. La
+sean idénticas en todos los dispositivos al sincronizar. La
 semilla se aplica desde el evento `populate` de Dexie, que solo corre al crear
 la base: una base ya existente conserva las categorías con los ids aleatorios
 anteriores.
@@ -239,12 +252,14 @@ Al recargar, las categorías se vuelven a sembrar con los ids constantes.
 src/
   db/            esquema Dexie y repositorios (único acceso a IndexedDB)
   auth/          inicio de sesión opcional con Supabase
+  sync/          sincronización entre dispositivos
   map/           componentes de mapa
   spots/         UI de spots
   places/        cliente de Google Places y barrido de coordenadas
   backup/        exportar e importar
   connectivity/  estado de la conexión
   lib/           utilidades
+  test-support/  nube en memoria para los tests
 supabase/
   migrations/    tablas en la nube y sus políticas de seguridad
   checks/        comprobación de seguridad, que también ejecutan los tests

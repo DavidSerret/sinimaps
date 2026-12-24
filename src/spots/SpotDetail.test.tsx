@@ -362,3 +362,40 @@ describe('cerrar la ficha', () => {
     })
   })
 })
+
+describe('cambios que llegan de otro dispositivo con la ficha abierta', () => {
+  beforeEach(() => {
+    mocks.fetchDetails.mockResolvedValue(DETAILS)
+  })
+
+  it('se ven, y salir de un campo sin tocarlo no los deshace', async () => {
+    const spot = await seedSpot()
+    renderDetail(spot.id)
+    fireEvent.click(screen.getByRole('button', { name: 'abrir ficha' }))
+    const notes = await screen.findByDisplayValue('Subir al puente al atardecer')
+    fireEvent.focus(notes)
+
+    await updateSpot(spot.id, { notes: 'Escrito en el móvil' })
+    expect(await screen.findByDisplayValue('Escrito en el móvil')).toBe(notes)
+    fireEvent.blur(notes)
+
+    expect((await getSpot(spot.id))?.notes).toBe('Escrito en el móvil')
+  })
+
+  it('no borran lo que se está escribiendo', async () => {
+    const spot = await seedSpot()
+    renderDetail(spot.id)
+    fireEvent.click(screen.getByRole('button', { name: 'abrir ficha' }))
+    const notes = await screen.findByDisplayValue('Subir al puente al atardecer')
+    fireEvent.change(notes, { target: { value: 'A medio escribir' } })
+
+    await updateSpot(spot.id, { name: 'Otro nombre', notes: 'Escrito en el móvil' })
+    await screen.findByDisplayValue('Otro nombre')
+    expect(screen.getByDisplayValue('A medio escribir')).toBe(notes)
+    fireEvent.blur(notes)
+
+    await waitFor(async () => {
+      expect((await getSpot(spot.id))?.notes).toBe('A medio escribir')
+    })
+  })
+})

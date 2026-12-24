@@ -118,6 +118,21 @@ describe('exportar e importar', () => {
     expect((await getSpot(spot.id))?.notes).toBe('Versión nueva')
   })
 
+  it('lee las copias de la versión 1, sin reloj de coordenadas', async () => {
+    const spot = await seedSpot()
+    const backup = JSON.parse(await exportBackup()) as BackupJson
+    const old = {
+      ...backup,
+      version: 1,
+      spots: backup.spots.map(({ coordsUpdatedAt: _clock, ...s }) => s),
+    }
+    await resetDatabase()
+
+    await importBackup(JSON.stringify(old))
+
+    expect(await getSpot(spot.id)).toEqual({ ...spot, coordsUpdatedAt: spot.coordsFetchedAt })
+  })
+
   it('no acepta coordenadas selladas en el futuro, que esquivarían el barrido', async () => {
     const spot = await seedSpot()
     const backup = JSON.parse(await exportBackup()) as BackupJson

@@ -7,6 +7,7 @@
 import { Download, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 
+import { useAuth } from '../auth/authContext'
 import { BackupError, exportBackup, importBackup } from './backup'
 
 type Status = { kind: 'idle' | 'busy' } | { kind: 'done' | 'error'; message: string }
@@ -27,6 +28,7 @@ const BUTTON =
   'flex flex-1 items-center justify-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:text-slate-400'
 
 export function BackupControls() {
+  const { session } = useAuth()
   const [status, setStatus] = useState<Status>({ kind: 'idle' })
   const fileInput = useRef<HTMLInputElement>(null)
   const busy = status.kind === 'busy'
@@ -64,7 +66,9 @@ export function BackupControls() {
     <section aria-label="Copia de seguridad" className="border-t border-slate-200 p-4">
       <h3 className="text-sm font-semibold text-slate-700">Copia de seguridad</h3>
       <p className="mt-1 text-xs text-slate-500">
-        Tus datos solo están en este navegador. Exporta una copia de vez en cuando.
+        {session.status === 'signedIn'
+          ? 'Exporta una copia de vez en cuando: lo que borres se borra en todos tus dispositivos.'
+          : 'Tus datos solo están en este navegador. Exporta una copia de vez en cuando.'}
       </p>
 
       <div className="mt-3 flex gap-2">

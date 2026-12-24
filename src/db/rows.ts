@@ -11,7 +11,7 @@
  *   `where('visited').equals(true)` lanzaria un DataError.
  */
 import { NOT_DELETED } from './constants'
-import type { Category, Photo, Spot, Timestamp, Trip, TripStop, Uuid } from './types'
+import type { Category, Photo, Spot, Syncable, Timestamp, Trip, TripStop, Uuid } from './types'
 
 /** Booleano indexable por IndexedDB. */
 export type Flag = 0 | 1
@@ -30,6 +30,7 @@ export interface SpotRow extends RowBase {
   lng: number
   coordsFetchedAt: Timestamp
   placeMissingSince: Timestamp | null
+  coordsUpdatedAt: Timestamp
   name: string
   categoryId: Uuid
   tags: string[]
@@ -87,6 +88,18 @@ export function toDeletedAt(value: Timestamp | null): Timestamp {
   return value ?? NOT_DELETED
 }
 
+/** Inversa de `toCategory`, `toTrip` y compania, que solo difieren en `deletedAt`. */
+export function fromBase<T extends Syncable>(
+  record: T,
+): Omit<T, 'deletedAt'> & { deletedAt: Timestamp } {
+  return { ...record, deletedAt: toDeletedAt(record.deletedAt) }
+}
+
+/** Inversa de `toSpot`. */
+export function fromSpot(spot: Spot): SpotRow {
+  return { ...fromBase(spot), visited: toFlag(spot.visited) }
+}
+
 export function toSpot(row: SpotRow): Spot {
   return {
     id: row.id,
@@ -95,6 +108,7 @@ export function toSpot(row: SpotRow): Spot {
     lng: row.lng,
     coordsFetchedAt: row.coordsFetchedAt,
     placeMissingSince: row.placeMissingSince,
+    coordsUpdatedAt: row.coordsUpdatedAt,
     name: row.name,
     categoryId: row.categoryId,
     tags: [...row.tags],
