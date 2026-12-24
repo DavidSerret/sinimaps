@@ -107,7 +107,8 @@ rarely identify the place, so most entries have to be searched for by name.
 
 The preview estimates how many Places requests the import needs and warns above
 200 a day. Places whose identifier Google does not recognise can also be searched
-for by name, keeping their tags and notes.
+for by name, keeping their tags and notes. Those searches do not depend on the
+area shown on the map, and you have to confirm each result.
 
 ## Installing the app and working offline
 

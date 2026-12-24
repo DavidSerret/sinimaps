@@ -6,8 +6,8 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { fetchPlaceCandidate } from '../places/client'
-import { isMapsUrl, placeIdFromUrl } from './placeUrl'
-import { planImport } from './plan'
+import { coordinatesFromUrl, isMapsUrl, placeIdFromUrl } from './placeUrl'
+import { estimateRequests, planImport } from './plan'
 import type { TakeoutData } from './takeout'
 import { TakeoutError, readTakeout } from './takeout'
 
@@ -141,6 +141,24 @@ describe('identificador del sitio a partir del enlace', () => {
   })
 })
 
+describe('posición escrita en el enlace', () => {
+  it.each([
+    ['https://www.google.com/maps/search/3.139,101.6869', { lat: 3.139, lng: 101.6869 }],
+    ['https://maps.google.com/?q=-33.8568%2C+151.2153', { lat: -33.8568, lng: 151.2153 }],
+    [
+      'https://www.google.com/maps/place/X/data=!3d41.9484!4d-87.6553',
+      { lat: 41.9484, lng: -87.6553 },
+    ],
+    // El centro de la vista no es la posicion del sitio.
+    ['https://www.google.com/maps/place/X/@3.1,101.6,5z', null],
+    ['https://www.google.com/maps/search/0.0,0.0', null],
+    ['https://www.google.com/maps/search/95.5,101.6', null],
+    [WRIGLEY, null],
+  ])('%s', (url, expected) => {
+    expect(coordinatesFromUrl(url)).toEqual(expected)
+  })
+})
+
 describe('listas propias: CSV de "Saved"', () => {
   it('lee título, notas, etiquetas e identificador', async () => {
     const { lists } = await readTakeout([file('Comer en KL.csv', FOOD)])
@@ -150,7 +168,9 @@ describe('listas propias: CSV de "Saved"', () => {
     expect(lists[0]?.entries).toEqual([
       {
         title: 'Gochi Cupertino',
-        address: '',
+        hint: '',
+        near: null,
+        url: GOCHI,
         notes: '',
         tags: [],
         placeId: GOCHI_ID,
@@ -158,7 +178,9 @@ describe('listas propias: CSV de "Saved"', () => {
       },
       {
         title: 'Kunjip Tofu',
-        address: '',
+        hint: '',
+        near: null,
+        url: KUNJIP,
         notes: 'Fine and good for date\nPedir mesa',
         tags: ['🌹 Date night', 'Cena'],
         placeId: KUNJIP_ID,
@@ -180,6 +202,22 @@ describe('listas propias: CSV de "Saved"', () => {
     )
     expect(entries).toHaveLength(1)
     expect(entries[0]).toMatchObject({ title: 'Café "Uno", KL', notes: 'Muy bueno', tags: [] })
+  })
+
+  it('aprovecha las columnas de dirección o país, sin descolocar las demás', async () => {
+    const entries = await entriesOf(
+      `Título,Dirección,Nota,URL,País,Etiquetas,Comentario\nVCR,2 Jalan Galloway,Rico,${GOCHI},Malasia,café,Volver\nOtro,,,${WRIGLEY},Japón,,\n`,
+    )
+    expect(entries).toEqual([
+      expect.objectContaining({
+        title: 'VCR',
+        hint: '2 Jalan Galloway, Malasia',
+        notes: 'Rico\nVolver',
+        tags: ['café'],
+        placeId: GOCHI_ID,
+      }),
+      expect.objectContaining({ title: 'Otro', hint: 'Japón', placeId: WRIGLEY_ID }),
+    ])
   })
 
   it('aparta lo que no se puede importar y dice por qué', async () => {
@@ -212,11 +250,26 @@ describe('sitios con estrella: GeoJSON de "Maps (your places)"', () => {
     expect(entries).toEqual([
       expect.objectContaining({
         title: 'VCR',
-        address: '2 Jalan Galloway, 50150 KL',
+        hint: '2 Jalan Galloway, 50150 KL',
+        near: { lat: 3.1, lng: 101.7 },
         placeId: null,
         problem: 'noId',
       }),
       expect.objectContaining({ placeId: GOCHI_ID, problem: null }),
+    ])
+  })
+})
+
+describe('GeoJSON sin dirección', () => {
+  const cid = 'http://maps.google.com/?cid=123'
+  const location = { country_code: 'MY', name: 'VCR' }
+
+  it('sin posición usa el país; con ella, el país sobra', async () => {
+    const unknown = { ...starred(cid, { location }), geometry: { coordinates: [0, 0] } }
+    const entries = await entriesOf(collection(unknown, starred(cid, { location })), 'S.json')
+    expect(entries.map(({ hint, near }) => ({ hint, near }))).toEqual([
+      { hint: 'Malasia', near: null },
+      { hint: '', near: { lat: 3.1, lng: 101.7 } },
     ])
   })
 })
@@ -323,11 +376,9 @@ describe('qué se haría con las listas', () => {
         notes: 'Fine and good for date\nPedir mesa',
       },
     ])
-    expect(plan.rejected.map(({ title, named }) => [title, named])).toEqual([
-      ['Web', null],
-      ['Pin', { text: 'Pin', tags: ['Favoritos'], notes: '', fallback: 'noId' }],
-    ])
-    expect(plan.requests).toEqual({ byId: 2, byName: 1 })
+    expect(plan.rejected.map(({ title }) => title)).toEqual(['Web', 'Pin'])
+    expect(plan.named).toMatchObject([{ query: 'Pin', tags: ['Favoritos'], fallback: 'noId' }])
+    expect(estimateRequests(plan)).toEqual({ byId: 2, byName: 1, retries: 0 })
   })
 
   it('lo que Google ya no reconoce pasa a los no importables', async () => {
@@ -336,13 +387,26 @@ describe('qué se haría con las listas', () => {
     expect(plan.rejected[0]).toMatchObject({
       title: 'Kunjip Tofu',
       problem: 'gone',
-      named: {
-        text: 'Kunjip Tofu',
-        tags: ['Comer', '🌹 Date night', 'Cena'],
-        notes: 'Fine and good for date\nPedir mesa',
-        fallback: 'unrecognised',
-      },
     })
+    expect(plan.named[0]).toMatchObject({
+      query: 'Kunjip Tofu',
+      tags: ['Comer', '🌹 Date night', 'Cena'],
+      notes: 'Fine and good for date\nPedir mesa',
+      fallback: 'unrecognised',
+    })
+  })
+
+  it('no junta dos locales con el mismo nombre y distinto enlace', async () => {
+    const pin = (point: string) => `Starbucks,,"https://www.google.com/maps/search/${point}",,\n`
+    const { lists } = await readTakeout([
+      file('A.csv', `Title,Note,URL,Tags,Comment\n${pin('3.1,101.6')}${pin('35.6,139.7')}`),
+      file('B.csv', `Title,Note,URL,Tags,Comment\n${pin('3.1,101.6')}`),
+    ])
+    const { named } = planImport(lists, new Set(), new Set())
+    expect(named.map(({ near, tags }) => [near?.lat, tags])).toEqual([
+      [3.1, ['A', 'B']],
+      [35.6, ['A']],
+    ])
   })
 })
 

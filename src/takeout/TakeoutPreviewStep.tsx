@@ -1,9 +1,8 @@
 /** Segundo paso: que trae el fichero y que se haria con ello. Aun sin consultar nada. */
 import { TriangleAlert } from 'lucide-react'
 
-import type { NamedPlace } from '../spots/importList'
 import type { ImportPlan, RejectedEntry } from './plan'
-import { DAILY_QUOTA, namedPlaces } from './plan'
+import { DAILY_QUOTA, estimateRequests } from './plan'
 import type { EntryProblem, TakeoutData } from './takeout'
 
 const REASON: Record<EntryProblem, string> = {
@@ -43,7 +42,8 @@ function Rejected({ entries }: { entries: readonly RejectedEntry[] }) {
   )
 }
 
-function Cost({ byId, byName }: ImportPlan['requests']) {
+function Cost({ plan }: { plan: ImportPlan }) {
+  const { byId, byName, retries } = estimateRequests(plan)
   const total = byId + byName
   if (total === 0) {
     return null
@@ -56,11 +56,15 @@ function Cost({ byId, byName }: ImportPlan['requests']) {
         </span>{' '}
         {[
           byId > 0 ? `${String(byId)} para consultar los spots nuevos` : '',
-          byName > 0 ? `${String(byName)} más si buscas por su nombre los no identificados` : '',
+          byName > 0
+            ? `${String(byName)}${byId > 0 ? ' más' : ''} si buscas por su nombre los no identificados`
+            : '',
         ]
           .filter((part) => part !== '')
           .join(' y ')}
         .
+        {retries > 0 &&
+          ` Si alguna dirección del fichero no da resultado, se repite solo con el nombre: hasta ${String(retries)} más.`}
       </p>
       {total > DAILY_QUOTA && (
         <p
@@ -87,7 +91,7 @@ interface TakeoutPreviewStepProps {
   plan: ImportPlan | null
   canLookup: boolean
   onContinue: () => void
-  onResolveByName: (places: NamedPlace[]) => void
+  onResolveByName: () => void
   onReset: () => void
 }
 
@@ -101,7 +105,7 @@ export function TakeoutPreviewStep({
   onResolveByName,
   onReset,
 }: TakeoutPreviewStepProps) {
-  const named = plan === null ? [] : namedPlaces(plan)
+  const named = plan?.named.length ?? 0
   const count = plan?.rows.length ?? 0
 
   return (
@@ -166,22 +170,24 @@ export function TakeoutPreviewStep({
               <dd className="text-right font-semibold text-slate-900">{count}</dd>
             </dl>
 
-            <Cost {...plan.requests} />
+            <Cost plan={plan} />
 
             {plan.rejected.length > 0 && <Rejected entries={plan.rejected} />}
 
-            {named.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  onResolveByName(named)
-                }}
-                className="text-left text-sm font-medium text-sky-700 hover:underline"
-              >
-                {named.length === 1
-                  ? 'Buscar 1 por su nombre en «Pega una lista»'
-                  : `Buscar ${String(named.length)} por su nombre en «Pega una lista»`}
-              </button>
+            {named > 0 && (
+              <div className="text-sm">
+                <button
+                  type="button"
+                  disabled={!canLookup}
+                  onClick={onResolveByName}
+                  className="font-medium text-sky-700 hover:underline disabled:cursor-not-allowed disabled:text-slate-400"
+                >
+                  Buscar {named} por su nombre
+                </button>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Tendrás que confirmarlos uno a uno: por el nombre, Google puede dar otro sitio.
+                </p>
+              </div>
             )}
           </>
         )}

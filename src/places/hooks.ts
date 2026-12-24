@@ -2,8 +2,7 @@
 import { useMapsLibrary } from '@vis.gl/react-google-maps'
 import { useMemo } from 'react'
 
-import type { LatLngBox } from '../lib/geo'
-import type { PlaceCandidate, PlaceDetails, PlacesSearchSession } from './client'
+import type { PlaceCandidate, PlaceDetails, PlacesSearchSession, SearchBias } from './client'
 import {
   createSearchSession,
   fetchPlaceCandidate,
@@ -60,7 +59,7 @@ export function usePlaceLocationFetcher(): FetchLocation | null {
   }, [places])
 }
 
-export type TextSearcher = (query: string, bias: LatLngBox) => Promise<PlaceCandidate[]>
+export type TextSearcher = (query: string, bias: SearchBias) => Promise<PlaceCandidate[]>
 
 /** Busqueda por texto, para importar listas. `null` mientras carga Places. */
 export function useTextSearcher(): TextSearcher | null {
@@ -70,7 +69,7 @@ export function useTextSearcher(): TextSearcher | null {
     if (places === null) {
       return null
     }
-    return (query: string, bias: LatLngBox) => searchPlacesByText(places, query, bias)
+    return (query: string, bias: SearchBias) => searchPlacesByText(places, query, bias)
   }, [places])
 }
 

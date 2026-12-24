@@ -6,17 +6,45 @@ import { db } from '../db/client'
 import { createSpot, listSpots } from '../db/repositories/spots'
 import { CATEGORY_ID_CAFE, CATEGORY_ID_OTRO } from '../db/seed'
 import type { PlaceCandidate } from '../places/client'
-import { PlacesError } from '../places/client'
-import type { NamedPlace } from '../spots/importList'
+import { NO_PREFERRED_AREA, PlacesError } from '../places/client'
+import type { TextSearcher } from '../places/hooks'
 import { TakeoutFlow } from './TakeoutFlow'
 import { placeIdFromFeatureId } from './placeUrl'
 
 const { File: NodeFile } = await vi.importActual<{ File: typeof File }>('node:buffer')
 
-const mocks = vi.hoisted(() => ({ fetch: vi.fn<(id: string) => Promise<PlaceCandidate>>() }))
+const mocks = vi.hoisted(() => ({
+  fetch: vi.fn<(id: string) => Promise<PlaceCandidate>>(),
+  search: vi.fn<TextSearcher>(),
+}))
 
-vi.mock('../places/hooks', () => ({ usePlaceCandidateFetcher: () => mocks.fetch }))
+vi.mock('../places/hooks', () => ({
+  usePlaceCandidateFetcher: () => mocks.fetch,
+  useTextSearcher: () => mocks.search,
+}))
+// Si algo usara el encuadre del mapa, las busquedas llevarian esta zona.
+vi.mock('../map/useSearchArea', () => ({
+  useSearchArea: () => ({ center: { lat: 3.1, lng: 101.6 }, bounds: MAP_BOUNDS }),
+}))
 vi.mock('../lib/wait', () => ({ wait: () => Promise.resolve() }))
+
+const MAP_BOUNDS = { north: 3.2, south: 3, east: 101.7, west: 101.5 }
+
+function found(placeId: string, address = `Calle ${placeId}`): PlaceCandidate {
+  return { placeId, lat: 41.95, lng: -87.65, googleName: placeId, primaryType: null, address }
+}
+
+function row(name: string) {
+  return within(screen.getByRole('listitem', { name }))
+}
+
+async function searchByName() {
+  const button = await screen.findByRole('button', { name: /^Buscar \d+ por su nombre$/ })
+  fireEvent.click(button)
+  await waitFor(() => {
+    expect(screen.queryByText(/^Buscando/)).toBeNull()
+  })
+}
 
 function hex(n: number) {
   return `0x${(0xabc000 + n).toString(16)}`
@@ -31,10 +59,8 @@ function list(name: string, ...lines: string[]) {
   return new NodeFile([['Title,Note,URL,Tags,Comment', ...lines].join('\n')], `${name}.csv`)
 }
 
-const onResolveByName = vi.fn<(places: NamedPlace[]) => void>()
-
 function choose(...files: File[]) {
-  render(<TakeoutFlow open onOpenChange={vi.fn()} onResolveByName={onResolveByName} />)
+  render(<TakeoutFlow open onOpenChange={vi.fn()} />)
   fireEvent.change(screen.getByLabelText('Fichero de Takeout'), { target: { files } })
 }
 
@@ -57,7 +83,8 @@ async function lookUp() {
 beforeEach(async () => {
   await db.delete()
   await db.open()
-  onResolveByName.mockReset()
+  mocks.search.mockReset()
+  mocks.search.mockResolvedValue([])
   mocks.fetch.mockReset()
   mocks.fetch.mockImplementation((placeId) =>
     Promise.resolve({
@@ -99,16 +126,6 @@ describe('resumen previo', () => {
     expect(rejected.getByText('No es un sitio de Google Maps: 1')).toBeDefined()
     expect(mocks.fetch).not.toHaveBeenCalled()
     expect(await db.spots.count()).toBe(1)
-  })
-
-  it('ofrece buscar por nombre los que no traen identificador, aparte', async () => {
-    choose(list('KL', line(1), 'Pin,,https://www.google.com/maps/search/x,,'))
-
-    fireEvent.click(await screen.findByRole('button', { name: /^Buscar 1 por su nombre/ }))
-
-    expect(onResolveByName).toHaveBeenCalledWith([
-      { text: 'Pin', tags: ['KL'], notes: '', fallback: 'noId' },
-    ])
   })
 
   it('estima las peticiones y avisa solo si pasan de 200', async () => {
@@ -172,7 +189,7 @@ describe('importar', () => {
   })
 
   it.each(['notFound', 'invalidId'] as const)(
-    'un identificador que falla con %s se avisa y se resuelve por el nombre, sin perder el resto',
+    'un identificador que falla con %s se avisa y se busca por el nombre, sin perder el resto',
     async (kind) => {
       const reply = mocks.fetch.getMockImplementation()
       mocks.fetch.mockImplementation((id) =>
@@ -180,36 +197,41 @@ describe('importar', () => {
           ? Promise.reject(new PlacesError(kind, 'No está'))
           : reply(id),
       )
+      mocks.search.mockResolvedValue([found('uno')])
       choose(list('KL', line(1), line(2)))
       await lookUp()
 
-      const notice = screen.getByRole('alert')
-      expect(notice.textContent).toContain('no ha reconocido el identificador de 1 sitio')
-      fireEvent.click(within(notice).getByRole('button', { name: 'Buscar 1 por su nombre' }))
+      expect(screen.getByRole('alert').textContent).toContain(
+        'no ha reconocido el identificador de 1 sitio',
+      )
+      await searchByName()
 
-      expect(onResolveByName).toHaveBeenCalledWith([
-        { text: 'Sitio 1', tags: ['KL'], notes: 'Nota 1', fallback: 'unrecognised' },
-      ])
-      expect(screen.queryByRole('listitem', { name: 'Sitio 1' })).toBeNull()
-      expect(screen.getByRole('button', { name: 'Guardar 1 spot' })).toBeDefined()
+      expect(mocks.search.mock.calls).toEqual([['Sitio 1', NO_PREFERRED_AREA]])
+      expect(row('Sitio 1').getByText(/no reconoció su identificador/)).toBeDefined()
+      expect(row('Sitio 1').getByText('Por confirmar')).toBeDefined()
+      expect(row('Sitio 2').getByText('Confirmada')).toBeDefined()
+
+      fireEvent.click(row('Sitio 1').getByRole('button', { name: /Calle uno/ }))
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar 2 spots' }))
+      await screen.findByText('2 spots guardados.')
+      const byPlace = new Map((await listSpots()).map((spot) => [spot.googlePlaceId, spot]))
+      expect(byPlace.get('uno')).toMatchObject({ tags: ['KL'], notes: 'Nota 1' })
+
+      // Aunque su identificador siga sin valer, no se vuelve a ofrecer.
+      await waitFor(async () => {
+        expect(await summary()).toMatchObject({ 'Ya las tienes': 2, 'No se pueden importar': 0 })
+      })
     },
   )
 
-  it('si Google no reconoce ninguno, se pueden resolver todos por el nombre', async () => {
+  it('si Google no reconoce ninguno, se pueden buscar todos por el nombre', async () => {
     mocks.fetch.mockRejectedValue(new PlacesError('invalidId', 'No vale'))
     choose(list('KL', line(1), line(2)))
     await lookUp()
+    await searchByName()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Buscar 2 por su nombre' }))
-
-    expect(onResolveByName.mock.calls[0]?.[0].map((place) => place.text)).toEqual([
-      'Sitio 1',
-      'Sitio 2',
-    ])
-    // De vuelta en el resumen, ni se pierden ni se vuelven a consultar.
-    await waitFor(async () => {
-      expect(await summary()).toMatchObject({ 'No se pueden importar': 2, 'Spots nuevos': 0 })
-    })
+    expect(mocks.search.mock.calls.map(([query]) => query)).toEqual(['Sitio 1', 'Sitio 2'])
+    expect(screen.getAllByText('Sin coincidencias')).toHaveLength(2)
   })
 
   it('una lista de cientos se pinta por partes y se guarda entera', async () => {
@@ -237,5 +259,85 @@ describe('importar', () => {
     fireEvent.click(save)
     await waitForText('200 spots guardados.')
     expect(await db.spots.count()).toBe(200)
+  })
+})
+
+describe('búsqueda por nombre', () => {
+  function starredFile(...features: { name: string; coordinates?: number[]; address?: string }[]) {
+    const collection = {
+      type: 'FeatureCollection',
+      features: features.map(({ name, coordinates = [0, 0], address }, index) => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates },
+        properties: {
+          google_maps_url: `http://maps.google.com/?cid=${String(index + 1)}`,
+          location: { name, address },
+        },
+      })),
+    }
+    return new NodeFile([JSON.stringify(collection)], 'Saved Places.json')
+  }
+
+  it('se sesga por las coordenadas de cada entrada, nunca por el mapa', async () => {
+    choose(
+      starredFile(
+        { name: 'Wrigley', coordinates: [-87.6553, 41.9484] },
+        { name: 'Ópera', coordinates: [151.2153, -33.8568] },
+        { name: 'Sin posición' },
+      ),
+    )
+    await searchByName()
+
+    expect(mocks.search.mock.calls).toEqual([
+      ['Wrigley', { center: { lat: 41.9484, lng: -87.6553 }, radius: 1000 }],
+      ['Ópera', { center: { lat: -33.8568, lng: 151.2153 }, radius: 1000 }],
+      ['Sin posición', NO_PREFERRED_AREA],
+    ])
+  })
+
+  it('un resultado único nunca se confirma solo, ni con coordenadas', async () => {
+    mocks.search.mockImplementation((query) => Promise.resolve([found(query)]))
+    choose(
+      starredFile({ name: 'Wrigley', coordinates: [-87.6553, 41.9484] }, { name: 'Sin posición' }),
+    )
+    await searchByName()
+
+    for (const name of ['Wrigley', 'Sin posición']) {
+      expect(row(name).getByText('Por confirmar')).toBeDefined()
+      expect(row(name).getByText(`Calle ${name}`)).toBeDefined()
+    }
+    expect(row('Wrigley').getByText(/de donde lo situaba el fichero/)).toBeDefined()
+    expect(screen.queryByText('Confirmada')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Guardar 0 spots' })).toHaveProperty('disabled', true)
+
+    // Solo al elegirlo yo, y se puede deshacer.
+    fireEvent.click(row('Wrigley').getByRole('button', { name: /Calle Wrigley/ }))
+    expect(row('Wrigley').getByText('Confirmada')).toBeDefined()
+    expect(row('Sin posición').getByText('Por confirmar')).toBeDefined()
+    fireEvent.click(row('Wrigley').getByRole('button', { name: 'No es este' }))
+    expect(row('Wrigley').getByText('Por confirmar')).toBeDefined()
+  })
+
+  it('acota con la dirección, y solo si no da nada prueba el nombre pelado', async () => {
+    mocks.search.mockImplementation((query) =>
+      Promise.resolve(query === 'VCR, Jalan Galloway' ? [found('vcr')] : []),
+    )
+    choose(
+      starredFile(
+        { name: 'VCR', address: 'Jalan Galloway' },
+        { name: 'Cerrado', address: 'Calle vieja' },
+      ),
+    )
+    expect((await screen.findByRole('region', { name: 'Coste estimado' })).textContent).toContain(
+      'hasta 2 más',
+    )
+    await searchByName()
+
+    expect(mocks.search.mock.calls.map(([query]) => query)).toEqual([
+      'VCR, Jalan Galloway',
+      'Cerrado, Calle vieja',
+      'Cerrado',
+    ])
+    expect(row('VCR').getByText('Según el fichero: Jalan Galloway')).toBeDefined()
   })
 })

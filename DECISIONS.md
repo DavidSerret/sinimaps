@@ -185,7 +185,7 @@ more expensive tier than autocomplete, so the cost is bounded:
 
 Searches are biased towards the area shown on the map, because short names match
 places across a whole region. It is a preference, not a limit. The area used is
-shown on screen.
+shown on screen. This bias applies only to pasted lists, not to Takeout files.
 
 A line with several matches is never resolved automatically, not even when one
 looks obvious. Results are kept in memory for the review, and nothing is stored
@@ -218,11 +218,37 @@ place. The preview estimates the number of requests and warns above 200, the dai
 quota configured for this project. Requests start only when the user asks for them.
 
 Links that only carry a `cid`, usual in the GeoJSON file, cannot be converted.
-Those entries are resolved by name through the pasted list importer, keeping their
-tags and notes.
+Those entries are resolved by name, keeping their tags and notes, as described
+below.
 
 Names follow the same deviation as pasted lists. List names, tags and notes come
 from the user, so they are saved.
+
+### Takeout places resolved by name are never confirmed automatically
+
+Lists saved over the years cover several countries, so the area shown on the map
+says nothing about where a place is. Each entry is searched on its own terms:
+
+- If the file has coordinates (the GeoJSON geometry, or a point written in the
+  link), the search is biased towards that point.
+- Otherwise no area is preferred. Leaving the bias out is not neutral, because
+  Google then [uses the IP address](https://developers.google.com/maps/documentation/places/web-service/text-search#location-bias),
+  and it rejects rectangles wider than 180 degrees. The app sends a zero-radius
+  point at the South Pole instead. This is observed behaviour, not documented: in
+  December 2026, "Hard Rock Cafe" returned only the local branch without a bias,
+  and branches far from the user with that point.
+- If the file has an address, it is added to the name. The bare name is searched
+  only if that finds nothing, which costs a second request. The country is added
+  only when there are no coordinates, because Google ignores the bias when the
+  text names a location. Google does not document address or country columns in
+  the CSV files, but they are used if present.
+
+A single result is not proof of a match, so these places always wait for the user
+to confirm them with their address on screen. Places found by identifier do not
+need this.
+
+The coordinates and address in the file are used only for the search. They are not
+stored: the saved coordinates come from Places.
 
 ### The map is never covered by a panel
 
@@ -275,8 +301,8 @@ If it stops working, the importer loses its main path:
 
 - Places answers `NOT_FOUND` or `INVALID_ARGUMENT`, and nothing incorrect is saved.
   The screen reports it, and those entries are resolved by name instead. The
-  importer still works, but with a more expensive Text Search request per place,
-  25 at a time, and a manual review of every ambiguous result.
+  importer still works, but with a more expensive Text Search request per place
+  and a manual review of every one.
 - The preview can no longer tell which places are already saved. Duplicates are
   still detected in the review and when saving.
 

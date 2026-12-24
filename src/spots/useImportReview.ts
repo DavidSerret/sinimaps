@@ -93,10 +93,11 @@ export function useImportReview(open: boolean, pauseMs?: number) {
     controller.current?.abort()
   }
 
-  /** Saca filas de la revision, para resolverlas por otro camino. */
-  const remove = (ids: ReadonlySet<string>) => {
-    const rest = (rows ?? []).filter((row) => !ids.has(row.id))
-    setRows(rest.length === 0 ? null : rest)
+  /** Cambia algunas filas, por id, y las vuelve a buscar sin tocar las demas. */
+  const searchAgain = (next: readonly ImportRow[]) => {
+    const byId = new Map(next.map((row) => [row.id, row]))
+    setRows((current) => current && current.map((row) => byId.get(row.id) ?? row))
+    void run(next)
   }
 
   const discard = () => {
@@ -110,10 +111,13 @@ export function useImportReview(open: boolean, pauseMs?: number) {
    *
    * @param onFinished recibe, cuando ya no queda nada abierto, las filas que
    * Google no encontro.
+   * @returns las filas que se han guardado.
    */
-  const save = async (onFinished: (missing: ImportRow[]) => void = () => undefined) => {
+  const save = async (
+    onFinished: (missing: ImportRow[]) => void = () => undefined,
+  ): Promise<ImportRow[]> => {
     if (rows === null || savedPlaceIds === undefined) {
-      return
+      return []
     }
 
     const statuses = rowStatuses(rows, savedPlaceIds)
@@ -151,9 +155,11 @@ export function useImportReview(open: boolean, pauseMs?: number) {
         setRows(null)
         onFinished(rows.filter(isMissing))
       }
+      return rows.filter((row) => statuses.get(row.id) === 'confirmed')
     } catch (cause) {
       console.error('No se ha podido guardar la importacion:', cause)
       setError('No se ha podido guardar. No se ha añadido ningún spot.')
+      return []
     } finally {
       setSaving(false)
     }
@@ -166,7 +172,7 @@ export function useImportReview(open: boolean, pauseMs?: number) {
     searching,
     start,
     discard,
-    remove,
+    searchAgain,
     save,
     /** Lo que `ImportReviewStep` necesita tal cual. */
     reviewProps: {

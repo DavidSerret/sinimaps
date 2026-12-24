@@ -7,11 +7,11 @@
 import { useMemo, useState } from 'react'
 
 import { useConnectivity } from '../connectivity/connectivityContext'
-import { PlacesError } from '../places/client'
-import { usePlaceCandidateFetcher } from '../places/hooks'
+import { NO_PREFERRED_AREA, PlacesError } from '../places/client'
+import { usePlaceCandidateFetcher, useTextSearcher } from '../places/hooks'
 import { FlowPanel } from '../spots/FlowPanel'
 import { ImportReviewStep } from '../spots/ImportReviewStep'
-import type { NamedPlace } from '../spots/importList'
+import type { ImportRow } from '../spots/importList'
 import { SavedNotice } from '../spots/SavedNotice'
 import { useImportReview } from '../spots/useImportReview'
 import type { ReadingProgress } from './TakeoutFileStep'
@@ -24,16 +24,18 @@ import { TakeoutError, readTakeout } from './takeout'
 /** Mas corta que la del pegado: aqui pueden ser cientos y cada una es barata. */
 const PAUSE_MS = 100
 
+/** Metros alrededor del punto que traiga el fichero. Google admite hasta 50 000. */
+const NEAR_RADIUS = 1000
+
 interface TakeoutFlowProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Pasa al importador por pegado los sitios que no vienen identificados. */
-  onResolveByName: (places: NamedPlace[]) => void
 }
 
-export function TakeoutFlow({ open, onOpenChange, onResolveByName }: TakeoutFlowProps) {
+export function TakeoutFlow({ open, onOpenChange }: TakeoutFlowProps) {
   const { online } = useConnectivity()
   const fetchCandidate = usePlaceCandidateFetcher()
+  const search = useTextSearcher()
   const review = useImportReview(open, PAUSE_MS)
   const { savedPlaceIds } = review
 
@@ -43,6 +45,8 @@ export function TakeoutFlow({ open, onOpenChange, onResolveByName }: TakeoutFlow
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
 
+  const [resolved, setResolved] = useState<ReadonlySet<string>>(new Set())
+
   const plan = useMemo(
     () =>
       data === null || savedPlaceIds === undefined
@@ -51,8 +55,9 @@ export function TakeoutFlow({ open, onOpenChange, onResolveByName }: TakeoutFlow
             data.lists.filter((list) => selected.has(list.id)),
             savedPlaceIds,
             gone,
+            resolved,
           ),
-    [data, gone, savedPlaceIds, selected],
+    [data, gone, resolved, savedPlaceIds, selected],
   )
 
   const read = async (files: File[]) => {
@@ -64,6 +69,7 @@ export function TakeoutFlow({ open, onOpenChange, onResolveByName }: TakeoutFlow
       })
       setData(next)
       setGone(new Set())
+      setResolved(new Set())
       setSelected(
         new Set(
           next.lists
@@ -81,13 +87,14 @@ export function TakeoutFlow({ open, onOpenChange, onResolveByName }: TakeoutFlow
     }
   }
 
-  const start = () => {
-    if (plan === null || fetchCandidate === null) {
+  const start = (rows: ImportRow[]) => {
+    if (fetchCandidate === null || search === null) {
       return
     }
-    review.start(plan.rows, async (row) => {
+
+    const findById = async (placeId: string) => {
       try {
-        return [await fetchCandidate(row.placeId ?? '')]
+        return [await fetchCandidate(placeId)]
       } catch (cause) {
         // No es un fallo que reintentar: el identificador no vale. El sitio pasa
         // a los que se resuelven por su nombre, aunque se descarte la revision.
@@ -95,22 +102,35 @@ export function TakeoutFlow({ open, onOpenChange, onResolveByName }: TakeoutFlow
           cause instanceof PlacesError &&
           (cause.kind === 'notFound' || cause.kind === 'invalidId')
         ) {
-          setGone((current) => new Set([...current, row.placeId ?? '']))
+          setGone((current) => new Set([...current, placeId]))
           return []
         }
         throw cause
       }
-    })
+    }
+
+    // El encuadre del mapa no pinta nada aqui: las listas abarcan varios paises y
+    // buscar cerca de lo que se este viendo daria sitios equivocados.
+    const findByName = async ({ query, hint, near }: ImportRow) => {
+      const bias = near === null ? NO_PREFERRED_AREA : { center: near, radius: NEAR_RADIUS }
+      const found = hint === '' ? [] : await search(`${query}, ${hint}`, bias)
+      return found.length > 0 ? found : search(query, bias)
+    }
+
+    review.start(rows, (row) =>
+      row.fallback === null ? findById(row.placeId ?? '') : findByName(row),
+    )
   }
 
-  // Los de esta revision que Google no ha reconocido, y con que buscarlos.
+  // Los de esta revision cuyo identificador no ha reconocido Google.
   const unrecognised = (review.rows ?? []).filter(
-    (row) => row.search === 'done' && row.candidates.length === 0 && !row.discarded,
+    (row) =>
+      row.fallback === null &&
+      row.search === 'done' &&
+      row.candidates.length === 0 &&
+      !row.discarded,
   )
-  const ids = new Set(unrecognised.map((row) => row.placeId))
-  const resolvable = (plan?.rejected ?? []).flatMap(({ placeId, named }) =>
-    named !== null && ids.has(placeId) ? named : [],
-  )
+  const resolvable = unrecognised.filter((row) => row.query !== '')
 
   if (!open) {
     return null
@@ -135,16 +155,22 @@ export function TakeoutFlow({ open, onOpenChange, onResolveByName }: TakeoutFlow
             Google no ha reconocido el identificador de{' '}
             {unrecognised.length === 1 ? '1 sitio' : `${String(unrecognised.length)} sitios`}.
             {resolvable.length > 0 &&
-              ' Se pueden resolver por su nombre, con sus etiquetas y notas. Lo demás se queda aquí.'}
+              ' Se pueden buscar por su nombre, con sus etiquetas y notas, y tendrás que confirmarlos uno a uno.'}
           </p>
           {resolvable.length > 0 && (
             <button
               type="button"
+              disabled={!online}
               onClick={() => {
-                review.remove(new Set(unrecognised.map((row) => row.id)))
-                onResolveByName(resolvable)
+                review.searchAgain(
+                  resolvable.map((row) => ({
+                    ...row,
+                    fallback: 'unrecognised',
+                    search: 'waiting',
+                  })),
+                )
               }}
-              className="font-semibold underline"
+              className="font-semibold underline disabled:opacity-50"
             >
               Buscar {resolvable.length} por su nombre
             </button>
@@ -159,7 +185,10 @@ export function TakeoutFlow({ open, onOpenChange, onResolveByName }: TakeoutFlow
           area={null}
           onDiscardAll={review.discard}
           onSave={() => {
-            void review.save()
+            void review.save().then((saved) => {
+              const byName = saved.filter((row) => row.fallback !== null).map((row) => row.id)
+              setResolved((current) => new Set([...current, ...byName]))
+            })
           }}
         />
       ) : data !== null ? (
@@ -168,9 +197,13 @@ export function TakeoutFlow({ open, onOpenChange, onResolveByName }: TakeoutFlow
           selected={selected}
           onSelectedChange={setSelected}
           plan={plan}
-          canLookup={online && fetchCandidate !== null && !review.searching}
-          onContinue={start}
-          onResolveByName={onResolveByName}
+          canLookup={online && fetchCandidate !== null && search !== null && !review.searching}
+          onContinue={() => {
+            start(plan?.rows ?? [])
+          }}
+          onResolveByName={() => {
+            start(plan?.named ?? [])
+          }}
           onReset={() => {
             setData(null)
           }}

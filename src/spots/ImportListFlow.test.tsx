@@ -11,8 +11,6 @@ import type { PlaceCandidate } from '../places/client'
 import { PlacesError } from '../places/client'
 import type { TextSearcher } from '../places/hooks'
 import { ImportListFlow } from './ImportListFlow'
-import type { NamedPlace } from './importList'
-import { addNamedPlaces } from './importList'
 
 const AREA: SearchArea = {
   center: { lat: 3.139, lng: 101.687 },
@@ -38,9 +36,8 @@ const RESULTS: Record<string, PlaceCandidate[]> = {
   Nada: [],
 }
 
-function Harness({ namedPlaces }: { namedPlaces?: ReadonlyMap<string, NamedPlace> }) {
+function Harness() {
   const [open, setOpen] = useState(true)
-  const [draft, setDraft] = useState('')
   return (
     <>
       <button
@@ -51,13 +48,7 @@ function Harness({ namedPlaces }: { namedPlaces?: ReadonlyMap<string, NamedPlace
       >
         reabrir
       </button>
-      <ImportListFlow
-        open={open}
-        onOpenChange={setOpen}
-        draft={draft}
-        onDraftChange={setDraft}
-        {...(namedPlaces === undefined ? {} : { namedPlaces })}
-      />
+      <ImportListFlow open={open} onOpenChange={setOpen} />
     </>
   )
 }
@@ -279,36 +270,5 @@ describe('descartar todo', () => {
 
     expect(screen.getByLabelText('Sitios, uno por línea')).toHaveProperty('value', 'Batu\nCafé')
     expect(await db.spots.count()).toBe(0)
-  })
-})
-
-describe('sitios que vienen de Takeout sin identificador válido', () => {
-  it('avisa de que se han buscado por el nombre y conserva sus etiquetas y notas', async () => {
-    const place = { text: 'Batu', notes: 'Ir pronto', fallback: 'unrecognised' as const }
-    const namedPlaces = addNamedPlaces(new Map(), [
-      { ...place, tags: ['KL'] },
-      { ...place, tags: ['Favoritos'] },
-    ])
-    render(<Harness namedPlaces={namedPlaces} />)
-    fireEvent.change(screen.getByLabelText('Sitios, uno por línea'), {
-      target: { value: 'batu\nCafé' },
-    })
-    mocks.search.mockImplementation((query) =>
-      Promise.resolve(RESULTS[query === 'batu' ? 'Batu' : query] ?? []),
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Buscar y revisar' }))
-    await waitFor(() => {
-      expect(screen.queryByText(/^Buscando/)).toBeNull()
-    })
-
-    expect(
-      row('batu').getByText(/no reconoció su identificador: buscado por el nombre/),
-    ).toBeDefined()
-    expect(row('Café').queryByText(/buscado por el nombre/)).toBeNull()
-
-    await save()
-    const byPlace = new Map((await listSpots()).map((spot) => [spot.googlePlaceId, spot]))
-    expect(byPlace.get('batu')).toMatchObject({ tags: ['KL', 'Favoritos'], notes: 'Ir pronto' })
-    expect(byPlace.get('cafe')).toMatchObject({ tags: [], notes: '' })
   })
 })

@@ -4,6 +4,7 @@
  * Nada de lo que hay aqui escribe en la base. Las filas viven en memoria hasta
  * que el usuario guarda.
  */
+import type { LatLng } from '../lib/geo'
 import type { Uuid } from '../db/types'
 import { normalizeText } from '../lib/text'
 import { wait } from '../lib/wait'
@@ -57,45 +58,6 @@ export function parseList(text: string): ParsedList {
 /** `unrecognised`: Google no reconocio el identificador. `noId`: no lo traia. */
 export type Fallback = 'unrecognised' | 'noId'
 
-/** Un sitio de un fichero que hay que resolver por su nombre, con lo que es del usuario. */
-export interface NamedPlace {
-  /** Lo que se busca. Siempre una sola linea. */
-  text: string
-  tags: string[]
-  notes: string
-  fallback: Fallback
-}
-
-/** Para reconocer una linea aunque cambien mayusculas, acentos o vinetas. */
-export function lineKey(line: string): string {
-  return normalizeText(line.trim().replace(LIST_MARKER, '').trim())
-}
-
-/** Une las notas de un mismo sitio que venga en varias listas. */
-export function mergeNotes(current: string, added: string): string {
-  return current.includes(added)
-    ? current
-    : [current, added].filter((note) => note !== '').join('\n')
-}
-
-/** Anota los sitios por linea, sumandolos a los que ya hubiera. */
-export function addNamedPlaces(
-  current: ReadonlyMap<string, NamedPlace>,
-  added: readonly NamedPlace[],
-): ReadonlyMap<string, NamedPlace> {
-  const next = new Map(current)
-  for (const place of added) {
-    const key = lineKey(place.text)
-    const existing = next.get(key)
-    next.set(key, {
-      ...place,
-      tags: [...new Set([...(existing?.tags ?? []), ...place.tags])],
-      notes: mergeNotes(existing?.notes ?? '', place.notes),
-    })
-  }
-  return next
-}
-
 export interface ImportRow {
   id: string
   /** Lo que escribio el usuario, o el titulo que traia el fichero. */
@@ -107,6 +69,10 @@ export interface ImportRow {
   notes: string
   /** Por que se busca por nombre algo que venia de un fichero; si no, `null`. */
   fallback: Fallback | null
+  /** Direccion o pais segun el fichero, para acotar la busqueda. No se guarda. */
+  hint: string
+  /** Donde estaba segun el fichero, si lo decia. No se guarda. */
+  near: LatLng | null
   search: 'waiting' | 'done' | 'failed'
   /** Cuando respondio Google: desde ahi cuentan los 30 dias de las coordenadas. */
   searchedAt: number
@@ -127,6 +93,8 @@ export function createRow(query: string): ImportRow {
     tags: [],
     notes: '',
     fallback: null,
+    hint: '',
+    near: null,
     search: 'waiting',
     searchedAt: 0,
     candidates: [],
@@ -160,7 +128,7 @@ export type RowStatus =
   | 'waiting'
   | 'failed'
   | 'notFound'
-  /** Varias coincidencias y ninguna elegida. */
+  /** Hay coincidencias y el usuario no ha elegido ninguna. */
   | 'pending'
   | 'discarded'
   /** El sitio ya esta entre mis spots. */
@@ -247,7 +215,12 @@ export async function searchRows(
         searchedAt: Date.now(),
         candidates,
         // Con varias no se elige por el usuario, ni aunque una parezca obvia.
-        selectedId: candidates.length === 1 && only !== undefined ? only.placeId : null,
+        // Y lo resuelto por nombre desde un fichero se confirma siempre a mano: las
+        // listas abarcan medio mundo y un resultado unico puede ser de otro pais.
+        selectedId:
+          candidates.length === 1 && only !== undefined && row.fallback === null
+            ? only.placeId
+            : null,
       })
     } catch (error) {
       if (isServiceWideError(error)) {

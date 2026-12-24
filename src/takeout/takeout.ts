@@ -12,8 +12,10 @@
  *
  * Ninguno trae `place_id`. Ver `placeUrl.ts`.
  */
+import type { LatLng } from '../lib/geo'
+import { normalizeText } from '../lib/text'
 import { CsvError, parseCsv } from './csv'
-import { isMapsUrl, placeIdFromUrl } from './placeUrl'
+import { coordinatesFromUrl, isMapsUrl, placeIdFromUrl, toPoint } from './placeUrl'
 import { ZipError, isZip, readZip } from './zip'
 
 /** Fichero que no se puede usar, con un mensaje para el usuario. */
@@ -33,8 +35,11 @@ export type EntryProblem =
 
 export interface TakeoutEntry {
   title: string
-  /** Solo la trae el GeoJSON. Sirve para buscar por nombre; no se guarda. */
-  address: string
+  /** Direccion o, a falta de ella, pais. Sirve para buscar por nombre; no se guarda. */
+  hint: string
+  /** La posicion que traiga el fichero. Tambien solo para buscar. */
+  near: LatLng | null
+  url: string
   /** Lo que escribio el usuario al guardar el sitio. */
   notes: string
   tags: string[]
@@ -62,18 +67,40 @@ const MAX_HEADER_ROW = 5
 
 const URL_COLUMN = 2
 
+/**
+ * Columnas que dicen donde esta el sitio. Google no documenta ninguna en estos
+ * CSV, pero si aparecen sirven para acotar la busqueda.
+ */
+const PLACE_COLUMNS = new Set(['address', 'direccion', 'city', 'ciudad', 'country', 'pais'])
+
+function placeColumns(header: readonly string[]): ReadonlySet<number> {
+  return new Set(
+    header.flatMap((name, index) => (PLACE_COLUMNS.has(normalizeText(name.trim())) ? index : [])),
+  )
+}
+
+function oneLine(text: string): string {
+  return text
+    .trim()
+    .replaceAll(/\s*\n\s*/gu, ', ')
+    .replaceAll(/\s+/gu, ' ')
+}
+
 function joinText(parts: readonly string[]): string {
   return [...new Set(parts.map((part) => part.trim()))].filter((part) => part !== '').join('\n')
 }
 
-function toEntry(fields: Omit<TakeoutEntry, 'placeId' | 'problem'>, url: string): TakeoutEntry {
-  if (url === '') {
+type EntryFields = Omit<TakeoutEntry, 'placeId' | 'problem'>
+
+function toEntry(entry: EntryFields): TakeoutEntry {
+  const fields = { ...entry, near: entry.near ?? coordinatesFromUrl(entry.url) }
+  if (fields.url === '') {
     return { ...fields, placeId: null, problem: 'noLink' }
   }
-  if (!isMapsUrl(url)) {
+  if (!isMapsUrl(fields.url)) {
     return { ...fields, placeId: null, problem: 'notMaps' }
   }
-  const placeId = placeIdFromUrl(url)
+  const placeId = placeIdFromUrl(fields.url)
   return { ...fields, placeId, problem: placeId === null ? 'noId' : null }
 }
 
@@ -83,10 +110,19 @@ function toEntry(fields: Omit<TakeoutEntry, 'placeId' | 'problem'>, url: string)
  */
 function parseSavedCsv(text: string): TakeoutEntry[] | null {
   const rows = parseCsv(text)
-  const headerAt = rows
-    .slice(0, MAX_HEADER_ROW)
-    .findIndex((row) => row.length <= 6 && row[URL_COLUMN]?.trim().toUpperCase() === 'URL')
-  const header = rows[headerAt]
+  let header: string[] | undefined
+  let headerAt = 0
+  let extra: ReadonlySet<number> = new Set()
+  for (const [index, row] of rows.slice(0, MAX_HEADER_ROW).entries()) {
+    const places = placeColumns(row)
+    const rest = row.filter((_, column) => !places.has(column))
+    if (rest.length <= 6 && rest[URL_COLUMN]?.trim().toUpperCase() === 'URL') {
+      header = rest
+      headerAt = index
+      extra = places
+      break
+    }
+  }
   if (header === undefined) {
     return null
   }
@@ -99,11 +135,16 @@ function parseSavedCsv(text: string): TakeoutEntry[] | null {
     if (row.every((cell) => cell.trim() === '')) {
       continue
     }
-    const [title = '', note = '', url, ...rest] = row
+    const [title = '', note = '', url, ...rest] = row.filter((_, column) => !extra.has(column))
     const comment = (hasTags ? rest[1] : rest[0]) ?? ''
     const fields = {
-      title: title.trim(),
-      address: '',
+      title: oneLine(title),
+      hint: row
+        .filter((cell, column) => extra.has(column) && cell.trim() !== '')
+        .map((cell) => oneLine(cell))
+        .join(', '),
+      near: null,
+      url: url?.trim() ?? '',
       notes: joinText([note, comment]),
       tags: hasTags
         ? (rest[0] ?? '')
@@ -113,9 +154,7 @@ function parseSavedCsv(text: string): TakeoutEntry[] | null {
         : [],
     }
     entries.push(
-      url === undefined
-        ? { ...fields, placeId: null, problem: 'incomplete' }
-        : toEntry(fields, url.trim()),
+      url === undefined ? { ...fields, placeId: null, problem: 'incomplete' } : toEntry(fields),
     )
   }
   return entries
@@ -127,6 +166,15 @@ function asRecord(value: unknown): Record<string, unknown> {
 
 function asText(...values: unknown[]): string {
   return values.find((value) => typeof value === 'string')?.trim() ?? ''
+}
+
+/** El nombre de un pais a partir de su codigo; vacio si no es valido. */
+function countryName(code: string): string {
+  try {
+    return new Intl.DisplayNames('es', { type: 'region', fallback: 'none' }).of(code) ?? ''
+  } catch {
+    return ''
+  }
 }
 
 function parseStarredJson(text: string): TakeoutEntry[] | null {
@@ -148,16 +196,26 @@ function parseStarredJson(text: string): TakeoutEntry[] | null {
       return null
     }
 
+    // GeoJSON escribe la longitud primero.
+    const coordinates = asRecord(asRecord(feature)['geometry'])['coordinates']
+    const [lng, lat] = Array.isArray(coordinates) ? (coordinates as unknown[]) : []
+    const near = toPoint(lat, lng)
+    const address = oneLine(asText(location['address'], location['Address']))
+
     entries.push(
-      toEntry(
-        {
-          title: asText(location['name'], location['Business Name'], properties['Title']),
-          address: asText(location['address'], location['Address']).replaceAll(/\s*\n\s*/gu, ', '),
-          notes: '',
-          tags: [],
-        },
-        url.trim(),
-      ),
+      toEntry({
+        title: oneLine(asText(location['name'], location['Business Name'], properties['Title'])),
+        // Google ignora las coordenadas si el texto ya nombra un lugar. Con ellas,
+        // el pais solo estorba.
+        hint:
+          address !== '' || near !== null
+            ? address
+            : countryName(asText(location['country_code'], location['Country Code'])),
+        near,
+        url: url.trim(),
+        notes: '',
+        tags: [],
+      }),
     )
   }
   return entries

@@ -14,33 +14,21 @@ import { FlowPanel } from './FlowPanel'
 import { ImportPasteStep } from './ImportPasteStep'
 import { ImportReviewStep } from './ImportReviewStep'
 import { SavedNotice } from './SavedNotice'
-import type { NamedPlace } from './importList'
-import { createRow, lineKey, parseList } from './importList'
+import { createRow, parseList } from './importList'
 import { useImportReview } from './useImportReview'
 
 interface ImportListFlowProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** El texto del cuadro: lo que aun no se ha buscado. */
-  draft: string
-  onDraftChange: (update: (current: string) => string) => void
-  /** De que sitio de un fichero viene cada linea, por `lineKey`. */
-  namedPlaces?: ReadonlyMap<string, NamedPlace>
 }
 
-const NO_PLACES: ReadonlyMap<string, NamedPlace> = new Map()
-
-export function ImportListFlow({
-  open,
-  onOpenChange,
-  draft,
-  onDraftChange,
-  namedPlaces = NO_PLACES,
-}: ImportListFlowProps) {
+export function ImportListFlow({ open, onOpenChange }: ImportListFlowProps) {
   const { online } = useConnectivity()
   const search = useTextSearcher()
   const currentArea = useSearchArea()
   const review = useImportReview(open)
+  // El texto del cuadro: lo que aun no se ha buscado.
+  const [draft, setDraft] = useState('')
   // La zona con la que se busco, que no cambia aunque luego se mueva el mapa.
   const [area, setArea] = useState<SearchArea | null>(null)
 
@@ -49,18 +37,14 @@ export function ImportListFlow({
       return
     }
     // En el cuadro queda solo lo que no cabe en esta tanda.
-    onDraftChange((current) => parseList(current).overflow.join('\n'))
+    setDraft((current) => parseList(current).overflow.join('\n'))
     setArea(searchArea)
-    const rows = queries.map((query) => {
-      const { tags = [], notes = '', fallback = null } = namedPlaces.get(lineKey(query)) ?? {}
-      return { ...createRow(query), tags, notes, fallback }
-    })
-    review.start(rows, (row) => search(row.query, searchArea.bounds))
+    review.start(queries.map(createRow), (row) => search(row.query, searchArea.bounds))
   }
 
   /** Devuelve lineas al cuadro, delante de lo que ya hubiera. */
   const putBack = (queries: string[]) => {
-    onDraftChange((current) => [...queries, current].filter((line) => line !== '').join('\n'))
+    setDraft((current) => [...queries, current].filter((line) => line !== '').join('\n'))
   }
 
   if (!open) {
@@ -80,9 +64,7 @@ export function ImportListFlow({
       {review.rows === null ? (
         <ImportPasteStep
           text={draft}
-          onTextChange={(text) => {
-            onDraftChange(() => text)
-          }}
+          onTextChange={setDraft}
           area={currentArea}
           canSearch={online && search !== null && !review.searching}
           onContinue={start}

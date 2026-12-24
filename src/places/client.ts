@@ -18,7 +18,7 @@
  * ignora.
  */
 
-import type { LatLngBox } from '../lib/geo'
+import type { LatLng, LatLngBox } from '../lib/geo'
 
 /** Como ha fallado Places, para poder decirselo al usuario con precision. */
 export type PlacesErrorKind =
@@ -381,17 +381,31 @@ export async function fetchPlaceLocation(
   }
 }
 
+/** La zona preferida: un rectangulo, o los alrededores de un punto (radio en metros). */
+export type SearchBias = LatLngBox | { center: LatLng; radius: number }
+
+/**
+ * Para no preferir ninguna zona: un punto donde no hay nada que encontrar.
+ *
+ * Google no ofrece otra forma. Sin sesgo usa la posicion de la IP, y rechaza los
+ * rectangulos de mas de 180 grados. Comprobado a mano: ver DECISIONS.md.
+ */
+export const NO_PREFERRED_AREA: SearchBias = { center: { lat: -90, lng: 0 }, radius: 0 }
+
 /**
  * Busca un sitio por su nombre, dando preferencia a la zona indicada.
  *
  * Es un sesgo y no un limite: un sitio muy conocido puede aparecer aunque este
- * fuera. Cada llamada se factura entera, en un tramo mas caro que el del
+ * fuera. Es obligatorio porque, si se omite, Google usa la posicion de la IP: para
+ * no preferir ninguna zona hay que pasar `NO_PREFERRED_AREA`.
+ *
+ * Cada llamada se factura entera, en un tramo mas caro que el del
  * autocompletado, asi que solo debe usarse a peticion expresa del usuario.
  */
 export async function searchPlacesByText(
   places: google.maps.PlacesLibrary,
   query: string,
-  bias: LatLngBox,
+  bias: SearchBias,
 ): Promise<PlaceCandidate[]> {
   try {
     const { places: found } = await places.Place.searchByText({

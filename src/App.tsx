@@ -13,8 +13,6 @@ import { FilteredSpotsProvider } from './spots/FilteredSpotsProvider'
 import { SpotDetail } from './spots/SpotDetail'
 import { SpotsPanel } from './spots/SpotsPanel'
 import { SpotSelectionProvider } from './spots/SpotSelectionProvider'
-import type { NamedPlace } from './spots/importList'
-import { addNamedPlaces } from './spots/importList'
 import type { SheetHeight } from './spots/sheetSnap'
 import { TakeoutFlow } from './takeout/TakeoutFlow'
 
@@ -28,11 +26,6 @@ export default function App() {
   const result = readMapConfig()
   // Los paneles de alta se excluyen entre si y se abren desde varios sitios.
   const [flow, setFlow] = useState<Flow | null>(null)
-  // La lista del importador por pegado. Vive aqui porque el de Takeout le pasa
-  // los sitios que no trae identificados.
-  const [draft, setDraft] = useState('')
-  // Las etiquetas y notas de esos sitios, que no caben en el texto.
-  const [namedPlaces, setNamedPlaces] = useState<ReadonlyMap<string, NamedPlace>>(new Map())
   const [sheet, setSheet] = useState<SheetHeight>('half')
 
   const setOpen = (target: Flow) => (open: boolean) => {
@@ -82,26 +75,8 @@ export default function App() {
                   setFlow('takeout')
                 }}
               />
-              <ImportListFlow
-                open={flow === 'paste'}
-                onOpenChange={setOpen('paste')}
-                draft={draft}
-                onDraftChange={setDraft}
-                namedPlaces={namedPlaces}
-              />
-              <TakeoutFlow
-                open={flow === 'takeout'}
-                onOpenChange={setOpen('takeout')}
-                onResolveByName={(places) => {
-                  setNamedPlaces((current) => addNamedPlaces(current, places))
-                  setDraft((current) =>
-                    [current, ...places.map((place) => place.text)]
-                      .filter((line) => line !== '')
-                      .join('\n'),
-                  )
-                  setFlow('paste')
-                }}
-              />
+              <ImportListFlow open={flow === 'paste'} onOpenChange={setOpen('paste')} />
+              <TakeoutFlow open={flow === 'takeout'} onOpenChange={setOpen('takeout')} />
               {/* Se abre sola cuando hay seleccion, venga de la lista o del mapa. */}
               <SpotDetail />
             </div>

@@ -111,7 +111,9 @@ enlaces rara vez identifican el sitio y casi todo habrá que buscarlo por el nom
 
 El resumen previo estima cuántas peticiones a Places necesita la importación y
 avisa si pasan de 200 al día. Los sitios cuyo identificador no reconozca Google
-también se pueden buscar por el nombre, sin perder sus etiquetas y notas.
+también se pueden buscar por el nombre, sin perder sus etiquetas y notas. Esas
+búsquedas no dependen de la zona que muestre el mapa, y hay que confirmar cada
+resultado.
 
 ## Instalar la app y usarla sin conexión
 

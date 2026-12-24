@@ -54,17 +54,26 @@ const LINK = 'text-xs font-medium text-sky-700 hover:underline'
 function CandidateSummary({
   candidate,
   center,
+  near,
 }: {
   candidate: PlaceCandidate
   center: LatLng | null
+  near: LatLng | null
 }) {
   return (
     <>
       <span className="block text-sm font-medium text-slate-900">{candidate.googleName}</span>
-      <span className="block text-xs text-slate-500">{candidate.address}</span>
+      <span className="block text-xs text-slate-500">
+        {candidate.address === '' ? 'Google no da su dirección' : candidate.address}
+      </span>
       {center !== null && (
         <span className="block text-xs text-slate-500">
           a {formatKm(distanceKm(center, candidate))} del centro del mapa
+        </span>
+      )}
+      {near !== null && (
+        <span className="block text-xs text-slate-500">
+          a {formatKm(distanceKm(near, candidate))} de donde lo situaba el fichero
         </span>
       )}
     </>
@@ -100,18 +109,24 @@ export const ImportRowCard = memo(function ImportRowCard({
   const editable = status === 'confirmed' || status === 'unnamed'
   const hasCandidates = row.candidates.length > 0
   const { label, badge, card } = STATUS[status]
+  // En los identificados el punto no aporta nada: Google ya ha dicho cual es.
+  const near = row.fallback === null ? null : row.near
 
   return (
     <li aria-label={row.query} className={`rounded-lg border p-3 ${card}`}>
       <div className="flex items-start justify-between gap-2">
         <p className="min-w-0 text-sm break-words text-slate-600">«{row.query}»</p>
         <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${badge}`}>
-          {label}
+          {status === 'pending' && row.candidates.length === 1 ? 'Por confirmar' : label}
         </span>
       </div>
 
       {row.fallback !== null && (
-        <p className="mt-1 text-xs text-amber-800">{FALLBACK[row.fallback]}</p>
+        <div className="mt-1 space-y-0.5 text-xs text-amber-800">
+          <p>{FALLBACK[row.fallback]}</p>
+          {row.hint !== '' && <p>Según el fichero: {row.hint}</p>}
+          {status === 'pending' && <p>Comprueba la dirección y tócalo si es el tuyo.</p>}
+        </div>
       )}
 
       {status === 'pending' && (
@@ -125,7 +140,7 @@ export const ImportRowCard = memo(function ImportRowCard({
                 }}
                 className="w-full rounded-lg border border-slate-300 bg-white p-2 text-left hover:border-sky-500 hover:bg-sky-50"
               >
-                <CandidateSummary candidate={candidate} center={center} />
+                <CandidateSummary candidate={candidate} center={center} near={near} />
                 {savedPlaceIds.has(candidate.placeId) && (
                   <span className="text-xs font-medium text-sky-800">Ya guardado</span>
                 )}
@@ -137,7 +152,7 @@ export const ImportRowCard = memo(function ImportRowCard({
 
       {selected !== undefined && status !== 'discarded' && (
         <div className="mt-2">
-          <CandidateSummary candidate={selected} center={center} />
+          <CandidateSummary candidate={selected} center={center} near={near} />
         </div>
       )}
 
@@ -221,7 +236,7 @@ export const ImportRowCard = memo(function ImportRowCard({
               >
                 Descartar
               </button>
-              {row.selectedId !== null && row.candidates.length > 1 && (
+              {row.selectedId !== null && (row.candidates.length > 1 || row.fallback !== null) && (
                 <button
                   type="button"
                   onClick={() => {
@@ -229,7 +244,7 @@ export const ImportRowCard = memo(function ImportRowCard({
                   }}
                   className={LINK}
                 >
-                  Elegir otra
+                  {row.candidates.length > 1 ? 'Elegir otra' : 'No es este'}
                 </button>
               )}
             </>
