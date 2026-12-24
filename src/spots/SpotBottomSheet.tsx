@@ -18,9 +18,10 @@
  * un estilo en linea gana a cualquier clase, incluida `sm:h-auto`, y en
  * escritorio la hoja se quedaria con la altura del movil.
  *
- * El `max-h` reserva arriba la franja de los controles del mapa (MapControls),
- * que en movil no se mueven. Vale para las tres paradas, para el arrastre y para
- * ventanas muy bajas, sin que el mapa sepa nada de la hoja.
+ * La hoja no flota sobre el mapa: es la fila de abajo de la rejilla de App, y el
+ * mapa se queda con el resto. El `max-h` le garantiza sitio para los controles
+ * (MapControls) y para los creditos de Google en las tres paradas, durante el
+ * arrastre y en ventanas muy bajas, sin que el mapa sepa nada de la hoja.
  */
 import type { CSSProperties, ReactNode } from 'react'
 import { useCallback, useRef, useState } from 'react'
@@ -38,10 +39,11 @@ interface SpotBottomSheetProps {
   children: ReactNode
   /** Acciones junto al asa. Solo se ven en movil: en escritorio no hay asa. */
   actions?: ReactNode
+  snap: SheetHeight
+  onSnapChange: (snap: SheetHeight) => void
 }
 
-export function SpotBottomSheet({ children, actions }: SpotBottomSheetProps) {
-  const [snap, setSnap] = useState<SheetHeight>('half')
+export function SpotBottomSheet({ children, actions, snap, onSnapChange }: SpotBottomSheetProps) {
   const [dragHeight, setDragHeight] = useState<number | null>(null)
   const dragging = useRef(false)
 
@@ -69,26 +71,24 @@ export function SpotBottomSheet({ children, actions }: SpotBottomSheetProps) {
       dragging.current = false
       event.currentTarget.releasePointerCapture(event.pointerId)
 
-      setSnap(nearestSnap(dragHeight ?? SNAP_POINTS[snap]))
+      onSnapChange(nearestSnap(dragHeight ?? SNAP_POINTS[snap]))
       setDragHeight(null)
     },
-    [dragHeight, snap],
+    [dragHeight, onSnapChange, snap],
   )
 
   /** El asa tambien funciona con teclado: no todo el mundo puede arrastrar. */
   const cycle = useCallback(() => {
-    setSnap((current) => {
-      const index = SNAP_ORDER.indexOf(current)
-      return SNAP_ORDER[(index + 1) % SNAP_ORDER.length] ?? 'half'
-    })
-  }, [])
+    const index = SNAP_ORDER.indexOf(snap)
+    onSnapChange(SNAP_ORDER[(index + 1) % SNAP_ORDER.length] ?? 'half')
+  }, [onSnapChange, snap])
 
   return (
     <section
       aria-label="Mis spots"
       data-snap={snap}
       style={{ '--sheet-height': `${String(height)}dvh` } as CSSProperties}
-      className={`absolute inset-x-0 bottom-0 z-10 flex h-[var(--sheet-height)] max-h-[calc(100dvh-4rem)] flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:inset-y-0 sm:right-auto sm:left-0 sm:h-auto sm:max-h-none sm:w-80 sm:rounded-none sm:border-r sm:border-slate-200 sm:shadow-lg ${
+      className={`relative z-10 col-start-1 row-start-2 flex h-[var(--sheet-height)] max-h-[calc(100dvh-5.5rem)] flex-col self-end overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:row-start-1 sm:h-auto sm:self-stretch sm:max-h-none sm:w-80 sm:rounded-none sm:border-r sm:border-slate-200 sm:shadow-lg ${
         dragHeight === null ? 'transition-[height] duration-200' : ''
       }`}
     >
@@ -99,7 +99,7 @@ export function SpotBottomSheet({ children, actions }: SpotBottomSheetProps) {
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
-          className="cursor-grab touch-none px-3 pt-3 pb-2 active:cursor-grabbing"
+          className="cursor-grab touch-none px-3 pt-3 pb-5 active:cursor-grabbing"
         >
           <button
             type="button"

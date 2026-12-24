@@ -6,6 +6,7 @@ import type { LatLngBox } from '../lib/geo'
 import type { PlaceCandidate, PlaceDetails, PlacesSearchSession } from './client'
 import {
   createSearchSession,
+  fetchPlaceCandidate,
   fetchPlaceDetails,
   fetchPlaceLocation,
   searchPlacesByText,
@@ -70,5 +71,17 @@ export function useTextSearcher(): TextSearcher | null {
       return null
     }
     return (query: string, bias: LatLngBox) => searchPlacesByText(places, query, bias)
+  }, [places])
+}
+
+/** Un sitio por su `placeId`, para la importacion de Takeout. */
+export function usePlaceCandidateFetcher(): ((placeId: string) => Promise<PlaceCandidate>) | null {
+  const places = useMapsLibrary('places')
+
+  return useMemo(() => {
+    if (places === null) {
+      return null
+    }
+    return (placeId: string) => fetchPlaceCandidate(places, placeId)
   }, [places])
 }

@@ -1,9 +1,11 @@
 /** Una fila de la revision: lo que escribi y lo que Google ha resuelto. */
+import { memo } from 'react'
+
 import type { Category } from '../db/types'
 import type { LatLng } from '../lib/geo'
 import { distanceKm, formatKm } from '../lib/geo'
 import type { PlaceCandidate } from '../places/client'
-import type { BulkCategory, ImportRow, RowStatus } from './importList'
+import type { BulkCategory, Fallback, ImportRow, RowStatus } from './importList'
 import { rowCategory, rowName, selectedCandidate } from './importList'
 
 const STATUS: Record<RowStatus, { label: string; badge: string; card: string }> = {
@@ -42,16 +44,29 @@ const STATUS: Record<RowStatus, { label: string; badge: string; card: string }> 
   },
 }
 
+const FALLBACK: Record<Fallback, string> = {
+  unrecognised: 'Google no reconoció su identificador: buscado por el nombre.',
+  noId: 'El fichero no lo identificaba: buscado por el nombre.',
+}
+
 const LINK = 'text-xs font-medium text-sky-700 hover:underline'
 
-function CandidateSummary({ candidate, center }: { candidate: PlaceCandidate; center: LatLng }) {
+function CandidateSummary({
+  candidate,
+  center,
+}: {
+  candidate: PlaceCandidate
+  center: LatLng | null
+}) {
   return (
     <>
       <span className="block text-sm font-medium text-slate-900">{candidate.googleName}</span>
       <span className="block text-xs text-slate-500">{candidate.address}</span>
-      <span className="block text-xs text-slate-500">
-        a {formatKm(distanceKm(center, candidate))} del centro del mapa
-      </span>
+      {center !== null && (
+        <span className="block text-xs text-slate-500">
+          a {formatKm(distanceKm(center, candidate))} del centro del mapa
+        </span>
+      )}
     </>
   )
 }
@@ -59,22 +74,28 @@ function CandidateSummary({ candidate, center }: { candidate: PlaceCandidate; ce
 interface ImportRowCardProps {
   row: ImportRow
   status: RowStatus
-  center: LatLng
+  /** Para calcular la distancia; `null` si no se busco por zona. */
+  center: LatLng | null
   savedPlaceIds: ReadonlySet<string>
   categories: readonly Category[]
   bulkCategory: BulkCategory
-  onChange: (changes: Partial<ImportRow>) => void
+  onChange: (rowId: string, changes: Partial<ImportRow>) => void
 }
 
-export function ImportRowCard({
+// Memorizada: con cientos de filas, cada respuesta de Google solo debe repintar la
+// suya.
+export const ImportRowCard = memo(function ImportRowCard({
   row,
   status,
   center,
   savedPlaceIds,
   categories,
   bulkCategory,
-  onChange,
+  onChange: onRowChange,
 }: ImportRowCardProps) {
+  const onChange = (changes: Partial<ImportRow>) => {
+    onRowChange(row.id, changes)
+  }
   const selected = selectedCandidate(row)
   const editable = status === 'confirmed' || status === 'unnamed'
   const hasCandidates = row.candidates.length > 0
@@ -88,6 +109,10 @@ export function ImportRowCard({
           {label}
         </span>
       </div>
+
+      {row.fallback !== null && (
+        <p className="mt-1 text-xs text-amber-800">{FALLBACK[row.fallback]}</p>
+      )}
 
       {status === 'pending' && (
         <ul className="mt-2 space-y-1.5">
@@ -113,6 +138,13 @@ export function ImportRowCard({
       {selected !== undefined && status !== 'discarded' && (
         <div className="mt-2">
           <CandidateSummary candidate={selected} center={center} />
+        </div>
+      )}
+
+      {(row.tags.length > 0 || row.notes !== '') && status !== 'discarded' && (
+        <div className="mt-2 space-y-0.5 text-xs text-slate-600">
+          {row.tags.length > 0 && <p>Etiquetas: {row.tags.join(', ')}</p>}
+          {row.notes !== '' && <p className="whitespace-pre-line">Nota: {row.notes}</p>}
         </div>
       )}
 
@@ -206,4 +238,4 @@ export function ImportRowCard({
       )}
     </li>
   )
-}
+})

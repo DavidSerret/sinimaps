@@ -4,159 +4,63 @@
  * El estado vive aqui y no en el panel, de modo que cerrarlo no pierde ni la
  * lista ni los resultados, que ya se han pagado. Cerrar si detiene la busqueda.
  */
-import { X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useState } from 'react'
 
 import { useConnectivity } from '../connectivity/connectivityContext'
-import { useSpots } from '../db/hooks'
-import type { CreateSpotInput } from '../db/repositories/spots'
-import { createSpots } from '../db/repositories/spots'
 import type { SearchArea } from '../lib/geo'
 import { useSearchArea } from '../map/useSearchArea'
 import { useTextSearcher } from '../places/hooks'
+import { FlowPanel } from './FlowPanel'
 import { ImportPasteStep } from './ImportPasteStep'
 import { ImportReviewStep } from './ImportReviewStep'
-import type { BulkCategory, ImportRow } from './importList'
-import {
-  createRow,
-  needsAttention,
-  parseList,
-  rowCategory,
-  rowName,
-  rowStatuses,
-  searchRows,
-  selectedCandidate,
-} from './importList'
-import { parseTags } from './tags'
+import { SavedNotice } from './SavedNotice'
+import type { NamedPlace } from './importList'
+import { createRow, lineKey, parseList } from './importList'
+import { useImportReview } from './useImportReview'
 
 interface ImportListFlowProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** El texto del cuadro: lo que aun no se ha buscado. */
+  draft: string
+  onDraftChange: (update: (current: string) => string) => void
+  /** De que sitio de un fichero viene cada linea, por `lineKey`. */
+  namedPlaces?: ReadonlyMap<string, NamedPlace>
 }
 
-/** Lo que se esta revisando, con la zona que se uso para buscarlo. */
-interface Review {
-  area: SearchArea
-  rows: ImportRow[]
-}
+const NO_PLACES: ReadonlyMap<string, NamedPlace> = new Map()
 
-export function ImportListFlow({ open, onOpenChange }: ImportListFlowProps) {
+export function ImportListFlow({
+  open,
+  onOpenChange,
+  draft,
+  onDraftChange,
+  namedPlaces = NO_PLACES,
+}: ImportListFlowProps) {
   const { online } = useConnectivity()
   const search = useTextSearcher()
   const currentArea = useSearchArea()
-  const spots = useSpots()
+  const review = useImportReview(open)
+  // La zona con la que se busco, que no cambia aunque luego se mueva el mapa.
+  const [area, setArea] = useState<SearchArea | null>(null)
 
-  const [text, setText] = useState('')
-  const [review, setReview] = useState<Review | null>(null)
-  const [bulkCategory, setBulkCategory] = useState<BulkCategory>(null)
-  const [rawTags, setRawTags] = useState('')
-  const [searching, setSearching] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [savedCount, setSavedCount] = useState<number | null>(null)
-  const controller = useRef<AbortController | null>(null)
-
-  const savedPlaceIds = useMemo(
-    () => (spots === undefined ? undefined : new Set(spots.map((spot) => spot.googlePlaceId))),
-    [spots],
-  )
-
-  useEffect(() => {
-    if (!open) {
-      controller.current?.abort()
-    }
-    return () => {
-      controller.current?.abort()
-    }
-  }, [open])
-
-  const changeRow = (rowId: string, changes: Partial<ImportRow>) => {
-    setReview(
-      (current) =>
-        current && {
-          ...current,
-          rows: current.rows.map((row) => (row.id === rowId ? { ...row, ...changes } : row)),
-        },
-    )
-  }
-
-  const runSearch = async ({ area, rows }: Review) => {
+  const start = (queries: string[], searchArea: SearchArea) => {
     if (search === null) {
       return
     }
-
-    controller.current = new AbortController()
-    setSearching(true)
-    setError(null)
-
-    const stoppedBy = await searchRows(
-      rows.filter((row) => row.search !== 'done'),
-      (query) => search(query, area.bounds),
-      { signal: controller.current.signal, onResult: changeRow },
-    )
-
-    setSearching(false)
-    if (stoppedBy !== null) {
-      setError(`${stoppedBy.message} Lo que ya se había encontrado sigue aquí.`)
-    }
+    // En el cuadro queda solo lo que no cabe en esta tanda.
+    onDraftChange((current) => parseList(current).overflow.join('\n'))
+    setArea(searchArea)
+    const rows = queries.map((query) => {
+      const { tags = [], notes = '', fallback = null } = namedPlaces.get(lineKey(query)) ?? {}
+      return { ...createRow(query), tags, notes, fallback }
+    })
+    review.start(rows, (row) => search(row.query, searchArea.bounds))
   }
 
-  const start = (queries: string[], area: SearchArea) => {
-    const next = { area, rows: queries.map(createRow) }
-    setSavedCount(null)
-    setReview(next)
-    void runSearch(next)
-  }
-
-  const save = async ({ rows }: Review) => {
-    if (savedPlaceIds === undefined) {
-      return
-    }
-
-    const statuses = rowStatuses(rows, savedPlaceIds)
-    const tags = parseTags(rawTags)
-    const inputs: CreateSpotInput[] = []
-    for (const row of rows) {
-      const place = selectedCandidate(row)
-      if (place !== undefined && statuses.get(row.id) === 'confirmed') {
-        // De Google solo pasan el identificador y las coordenadas. El nombre es
-        // el que se ha visto y aceptado en la revision.
-        inputs.push({
-          googlePlaceId: place.placeId,
-          lat: place.lat,
-          lng: place.lng,
-          coordsFetchedAt: row.searchedAt,
-          name: rowName(row).trim(),
-          categoryId: rowCategory(row, bulkCategory),
-          tags,
-        })
-      }
-    }
-
-    setSaving(true)
-    setError(null)
-    try {
-      const created = await createSpots(inputs)
-      setSavedCount(created.length)
-
-      const isMissing = (row: ImportRow) => statuses.get(row.id) === 'notFound'
-      const isOpen = (row: ImportRow) => needsAttention(statuses.get(row.id))
-      if (rows.some(isOpen)) {
-        const remaining = rows.filter((row) => isOpen(row) || isMissing(row))
-        setReview((current) => current && { ...current, rows: remaining })
-      } else {
-        setReview(null)
-        // Lo que Google no encontro vuelve al cuadro, por si basta con escribirlo
-        // de otra forma, junto a lo que no cupo en esta tanda.
-        const missing = rows.filter(isMissing).map((row) => row.query)
-        setText([...missing, ...parseList(text).overflow].join('\n'))
-      }
-    } catch (cause) {
-      console.error('No se ha podido guardar la importacion:', cause)
-      setError('No se ha podido guardar. No se ha añadido ningún spot.')
-    } finally {
-      setSaving(false)
-    }
+  /** Devuelve lineas al cuadro, delante de lo que ya hubiera. */
+  const putBack = (queries: string[]) => {
+    onDraftChange((current) => [...queries, current].filter((line) => line !== '').join('\n'))
   }
 
   if (!open) {
@@ -164,71 +68,43 @@ export function ImportListFlow({ open, onOpenChange }: ImportListFlowProps) {
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Importar lista"
-      className="absolute inset-x-0 bottom-0 z-30 flex max-h-[85dvh] flex-col rounded-t-2xl bg-white shadow-2xl sm:inset-y-0 sm:right-0 sm:left-auto sm:max-h-none sm:w-[28rem] sm:rounded-none sm:rounded-l-2xl"
+    <FlowPanel
+      label="Importar lista"
+      title={review.rows === null ? 'Importar lista' : 'Revisar antes de guardar'}
+      onClose={() => {
+        onOpenChange(false)
+      }}
     >
-      <header className="flex items-center justify-between border-b border-slate-200 p-4">
-        <h2 className="font-semibold text-slate-900">
-          {review === null ? 'Importar lista' : 'Revisar antes de guardar'}
-        </h2>
-        <button
-          type="button"
-          onClick={() => {
-            onOpenChange(false)
-          }}
-          aria-label="Cerrar"
-          className="rounded-full p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
-        >
-          <X aria-hidden className="size-5" />
-        </button>
-      </header>
+      <SavedNotice count={review.savedCount} />
 
-      {savedCount !== null && (
-        <p role="status" className="bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
-          {savedCount === 1 ? '1 spot guardado.' : `${String(savedCount)} spots guardados.`}
-        </p>
-      )}
-
-      {review === null ? (
+      {review.rows === null ? (
         <ImportPasteStep
-          text={text}
-          onTextChange={setText}
+          text={draft}
+          onTextChange={(text) => {
+            onDraftChange(() => text)
+          }}
           area={currentArea}
-          canSearch={online && search !== null && !searching}
+          canSearch={online && search !== null && !review.searching}
           onContinue={start}
         />
       ) : (
         <ImportReviewStep
+          {...review.reviewProps}
           rows={review.rows}
-          area={review.area}
-          savedPlaceIds={savedPlaceIds}
-          bulkCategory={bulkCategory}
-          onBulkCategoryChange={setBulkCategory}
-          rawTags={rawTags}
-          onRawTagsChange={setRawTags}
-          searching={searching}
-          saving={saving}
-          error={error}
-          onRowChange={changeRow}
-          onStop={() => {
-            controller.current?.abort()
-          }}
-          onResume={() => {
-            void runSearch(review)
-          }}
+          area={area}
           onDiscardAll={() => {
-            controller.current?.abort()
-            setReview(null)
-            setError(null)
+            putBack((review.rows ?? []).map((row) => row.query))
+            review.discard()
           }}
           onSave={() => {
-            void save(review)
+            // Lo que Google no encontro vuelve al cuadro, por si basta con
+            // escribirlo de otra forma.
+            void review.save((missing) => {
+              putBack(missing.map((row) => row.query))
+            })
           }}
         />
       )}
-    </div>
+    </FlowPanel>
   )
 }

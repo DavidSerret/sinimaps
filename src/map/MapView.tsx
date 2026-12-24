@@ -13,9 +13,13 @@
  *
  * La cadena que la sostiene es esta, y hay que mantenerla entera:
  *
- *   App: `h-dvh` (altura definitiva)
- *     -> este `div`: `size-full`
- *       -> `Map`: `size-full`
+ *   App: `h-dvh` y una rejilla (altura definitiva)
+ *     -> la celda del mapa, que se estira
+ *       -> este `div`: `size-full`
+ *         -> `Map`: `size-full`
+ *
+ * La celda encoge cuando crece la hoja o se abre un panel. Es a proposito: asi
+ * el logo y los creditos de Google, que van al pie del mapa, nunca se tapan.
  *
  * Si algun ancestro nuevo se queda sin altura definida, los `100%` dejan de
  * resolver y el mapa se colapsa en silencio. Ademas, un mapa de tamano cero
@@ -36,9 +40,11 @@ const SAVE_DEBOUNCE_MS = 400
 
 interface MapViewProps {
   mapId: string
+  /** Se ha centrado el mapa en la posicion del usuario. */
+  onLocated: () => void
 }
 
-export function MapView({ mapId }: MapViewProps) {
+export function MapView({ mapId, onLocated }: MapViewProps) {
   const { google } = useConnectivity()
   // Solo en el primer render: despues manda el mapa, no localStorage.
   const [initialViewport] = useState(readViewport)
@@ -87,7 +93,7 @@ export function MapView({ mapId }: MapViewProps) {
         <SpotMarkers />
       </Map>
 
-      <MapControls />
+      <MapControls onLocated={onLocated} />
     </div>
   )
 }

@@ -1,5 +1,5 @@
 /**
- * Importacion de una lista pegada: la logica, sin React.
+ * Importacion de listas de sitios: la logica, sin React.
  *
  * Nada de lo que hay aqui escribe en la base. Las filas viven en memoria hasta
  * que el usuario guarda.
@@ -54,10 +54,59 @@ export function parseList(text: string): ParsedList {
   return { queries: lines.slice(0, MAX_LINES), overflow: lines.slice(MAX_LINES), repeated }
 }
 
+/** `unrecognised`: Google no reconocio el identificador. `noId`: no lo traia. */
+export type Fallback = 'unrecognised' | 'noId'
+
+/** Un sitio de un fichero que hay que resolver por su nombre, con lo que es del usuario. */
+export interface NamedPlace {
+  /** Lo que se busca. Siempre una sola linea. */
+  text: string
+  tags: string[]
+  notes: string
+  fallback: Fallback
+}
+
+/** Para reconocer una linea aunque cambien mayusculas, acentos o vinetas. */
+export function lineKey(line: string): string {
+  return normalizeText(line.trim().replace(LIST_MARKER, '').trim())
+}
+
+/** Une las notas de un mismo sitio que venga en varias listas. */
+export function mergeNotes(current: string, added: string): string {
+  return current.includes(added)
+    ? current
+    : [current, added].filter((note) => note !== '').join('\n')
+}
+
+/** Anota los sitios por linea, sumandolos a los que ya hubiera. */
+export function addNamedPlaces(
+  current: ReadonlyMap<string, NamedPlace>,
+  added: readonly NamedPlace[],
+): ReadonlyMap<string, NamedPlace> {
+  const next = new Map(current)
+  for (const place of added) {
+    const key = lineKey(place.text)
+    const existing = next.get(key)
+    next.set(key, {
+      ...place,
+      tags: [...new Set([...(existing?.tags ?? []), ...place.tags])],
+      notes: mergeNotes(existing?.notes ?? '', place.notes),
+    })
+  }
+  return next
+}
+
 export interface ImportRow {
   id: string
-  /** Lo que escribio el usuario. */
+  /** Lo que escribio el usuario, o el titulo que traia el fichero. */
   query: string
+  /** Solo si el fichero ya identificaba el sitio. */
+  placeId: string | null
+  /** Propias de esta fila, ademas de las comunes. */
+  tags: string[]
+  notes: string
+  /** Por que se busca por nombre algo que venia de un fichero; si no, `null`. */
+  fallback: Fallback | null
   search: 'waiting' | 'done' | 'failed'
   /** Cuando respondio Google: desde ahi cuentan los 30 dias de las coordenadas. */
   searchedAt: number
@@ -74,6 +123,10 @@ export function createRow(query: string): ImportRow {
   return {
     id: crypto.randomUUID(),
     query,
+    placeId: null,
+    tags: [],
+    notes: '',
+    fallback: null,
     search: 'waiting',
     searchedAt: 0,
     candidates: [],
@@ -172,7 +225,7 @@ export interface SearchRowsOptions {
  */
 export async function searchRows(
   rows: readonly ImportRow[],
-  search: (query: string) => Promise<PlaceCandidate[]>,
+  search: (row: ImportRow) => Promise<PlaceCandidate[]>,
   { signal, onResult, pauseMs = PAUSE_MS }: SearchRowsOptions,
 ): Promise<PlacesError | null> {
   let first = true
@@ -187,7 +240,7 @@ export async function searchRows(
     }
 
     try {
-      const candidates = await search(row.query)
+      const candidates = await search(row)
       const [only] = candidates
       onResult(row.id, {
         search: 'done',

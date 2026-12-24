@@ -4,7 +4,7 @@ import { CloudOff, RotateCw, Wifi, WifiOff } from 'lucide-react'
 import { useConnectivity } from './connectivityContext'
 
 const BASE =
-  'absolute top-3 left-3 z-20 flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium shadow-md ring-1 sm:left-[21rem]'
+  'absolute top-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium shadow-md ring-1'
 const DEGRADED = `${BASE} bg-amber-50 text-amber-900 ring-amber-300`
 
 export function ConnectionBadge() {

@@ -188,7 +188,7 @@ export function SpotDetail() {
       aria-modal="true"
       aria-label={`Ficha de ${spot.name}`}
       style={dragOffset > 0 ? { transform: `translateY(${String(dragOffset)}px)` } : undefined}
-      className="absolute inset-0 z-40 flex flex-col bg-white shadow-2xl sm:inset-y-0 sm:right-0 sm:left-auto sm:w-96 sm:border-l sm:border-slate-200"
+      className="absolute inset-0 z-40 flex flex-col bg-white shadow-2xl sm:relative sm:inset-auto sm:col-start-1 sm:row-start-1 sm:w-96 sm:border-l sm:border-slate-200 lg:col-start-3"
     >
       <div
         onPointerDown={handlePointerDown}

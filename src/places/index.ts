@@ -5,6 +5,7 @@ export {
   PHOTO_THUMBNAIL_WIDTH,
   PlacesError,
   createSearchSession,
+  fetchPlaceCandidate,
   fetchPlaceDetails,
   fetchPlaceLocation,
   isServiceWideError,
@@ -33,6 +34,7 @@ export { CoordsSweeper } from './CoordsSweeper'
 export { sweepStaleCoords } from './coordsSweep'
 export type { FetchLocation, SweepOptions, SweepResult } from './coordsSweep'
 export {
+  usePlaceCandidateFetcher,
   usePlaceDetailsFetcher,
   usePlaceLocationFetcher,
   useSearchSessionFactory,

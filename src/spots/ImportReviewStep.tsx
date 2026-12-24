@@ -3,6 +3,7 @@ import { LoaderCircle } from 'lucide-react'
 import { useState } from 'react'
 
 import { useCategories } from '../db/hooks'
+import type { Category } from '../db/types'
 import type { SearchArea } from '../lib/geo'
 import { AreaSummary } from './ImportPasteStep'
 import { ImportRowCard } from './ImportRowCard'
@@ -12,7 +13,8 @@ import { needsAttention, rowStatuses } from './importList'
 
 interface ImportReviewStepProps {
   rows: readonly ImportRow[]
-  area: SearchArea
+  /** `null` si los sitios no se han buscado por zona. */
+  area: SearchArea | null
   /** `undefined` mientras se consulta la base. */
   savedPlaceIds: ReadonlySet<string> | undefined
   bulkCategory: BulkCategory
@@ -33,6 +35,10 @@ const FIELD =
   'mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm font-normal text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30 focus:outline-none'
 
 const NOTHING_SAVED: ReadonlySet<string> = new Set()
+const NO_CATEGORIES: readonly Category[] = []
+
+/** Filas que se pintan de una vez. Cientos de golpe bloquearian la interfaz. */
+const PAGE = 50
 
 export function ImportReviewStep({
   rows,
@@ -51,7 +57,8 @@ export function ImportReviewStep({
   onDiscardAll,
   onSave,
 }: ImportReviewStepProps) {
-  const categories = useCategories() ?? []
+  const categories = useCategories() ?? NO_CATEGORIES
+  const [visible, setVisible] = useState(PAGE)
   const [confirmingDiscard, setConfirmingDiscard] = useState(false)
 
   const known = savedPlaceIds ?? NOTHING_SAVED
@@ -64,9 +71,11 @@ export function ImportReviewStep({
   return (
     <>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-        <p className="text-xs text-slate-500">
-          Zona de referencia: <AreaSummary area={area} />
-        </p>
+        {area !== null && (
+          <p className="text-xs text-slate-500">
+            Zona de referencia: <AreaSummary area={area} />
+          </p>
+        )}
 
         {error !== null && (
           <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
@@ -75,13 +84,27 @@ export function ImportReviewStep({
         )}
 
         {searching ? (
-          <p role="status" className="flex items-center gap-2 text-sm text-slate-600">
-            <LoaderCircle aria-hidden className="size-4 animate-spin" />
-            Buscando: {rows.length - unsearched} de {rows.length}
-            <button type="button" onClick={onStop} className="font-medium text-sky-700">
-              Parar
-            </button>
-          </p>
+          <div className="space-y-2">
+            <p role="status" className="flex items-center gap-2 text-sm text-slate-600">
+              <LoaderCircle aria-hidden className="size-4 animate-spin" />
+              Buscando: {rows.length - unsearched} de {rows.length}
+              <button type="button" onClick={onStop} className="font-medium text-sky-700">
+                Parar
+              </button>
+            </p>
+            <div
+              role="progressbar"
+              aria-label="Progreso"
+              aria-valuenow={rows.length - unsearched}
+              aria-valuemax={rows.length}
+              className="h-1.5 overflow-hidden rounded-full bg-slate-200"
+            >
+              <div
+                className="h-full bg-sky-600"
+                style={{ width: `${String((100 * (rows.length - unsearched)) / rows.length)}%` }}
+              />
+            </div>
+          </div>
         ) : (
           unsearched > 0 && (
             <button
@@ -130,26 +153,41 @@ export function ImportReviewStep({
         </div>
 
         <ul aria-label="Sitios por revisar" className="space-y-3">
-          {rows.map((row) => (
+          {rows.slice(0, visible).map((row) => (
             <ImportRowCard
               key={row.id}
               row={row}
               status={statuses.get(row.id) ?? 'waiting'}
-              center={area.center}
+              center={area?.center ?? null}
               savedPlaceIds={known}
               categories={categories}
               bulkCategory={bulkCategory}
-              onChange={(changes) => {
-                onRowChange(row.id, changes)
-              }}
+              onChange={onRowChange}
             />
           ))}
         </ul>
+
+        {rows.length > visible && (
+          <button
+            type="button"
+            onClick={() => {
+              setVisible(visible + PAGE)
+            }}
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Ver más ({rows.length - visible} sin mostrar)
+          </button>
+        )}
 
         <PoweredByGoogle />
       </div>
 
       <footer className="shrink-0 border-t border-slate-200 p-4">
+        {rows.length > visible && ready > 0 && (
+          <p className="mb-2 text-xs text-slate-500">
+            Se guardan también los que no se muestran, con el nombre sugerido por Google.
+          </p>
+        )}
         {unresolved > 0 && !searching && (
           <p className="mb-2 text-sm text-amber-800">
             {unresolved} sin resolver: no se guardarán, pero seguirán aquí.

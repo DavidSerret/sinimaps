@@ -54,7 +54,7 @@ function renderPanel(url = '/') {
     <MemoryRouter initialEntries={[url]}>
       <SpotSelectionProvider>
         <FilteredSpotsProvider>
-          <SpotsPanel onAddSpot={vi.fn()} />
+          <SpotsPanel onAddSpot={vi.fn()} snap="half" onSnapChange={vi.fn()} />
           <Probe />
         </FilteredSpotsProvider>
       </SpotSelectionProvider>

@@ -11,6 +11,7 @@
  * las clases se comprueban una a una en vez de fiarse de la apariencia.
  */
 import { fireEvent, render, screen } from '@testing-library/react'
+import { useState } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -20,14 +21,21 @@ import { CATEGORY_ID_CAFE } from '../db/seed'
 import { FilteredSpotsProvider } from './FilteredSpotsProvider'
 import { SpotSelectionProvider } from './SpotSelectionProvider'
 import { SpotsPanel } from './SpotsPanel'
+import type { SheetHeight } from './sheetSnap'
 import { SNAP_POINTS } from './sheetSnap'
+
+/** La altura la guarda App; aqui, este envoltorio. */
+function Panel({ onAddSpot }: { onAddSpot: () => void }) {
+  const [snap, setSnap] = useState<SheetHeight>('half')
+  return <SpotsPanel onAddSpot={onAddSpot} snap={snap} onSnapChange={setSnap} />
+}
 
 function renderPanel(onAddSpot = vi.fn()) {
   render(
     <MemoryRouter>
       <SpotSelectionProvider>
         <FilteredSpotsProvider>
-          <SpotsPanel onAddSpot={onAddSpot} />
+          <Panel onAddSpot={onAddSpot} />
         </FilteredSpotsProvider>
       </SpotSelectionProvider>
     </MemoryRouter>,
@@ -151,10 +159,11 @@ describe('la hoja conserva sus tres alturas', () => {
     expect(panel().className).toContain('sm:h-auto')
   })
 
-  it('tiene un tope que deja libre la franja de los controles del mapa', () => {
+  it('no flota sobre el mapa y tiene un tope que le deja sitio', () => {
     renderPanel()
 
-    expect(panel().className).toContain(' max-h-[calc(100dvh-4rem)]')
+    expect(panel().className).toContain(' max-h-[calc(100dvh-5.5rem)]')
+    expect(panel().className).not.toMatch(/(^| )(absolute|fixed)( |$)/)
     expect(panel().className).toContain('sm:max-h-none')
   })
 })

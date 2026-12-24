@@ -21,7 +21,16 @@
 import type { LatLngBox } from '../lib/geo'
 
 /** Como ha fallado Places, para poder decirselo al usuario con precision. */
-export type PlacesErrorKind = 'offline' | 'network' | 'denied' | 'quota' | 'notFound' | 'unknown'
+export type PlacesErrorKind =
+  | 'offline'
+  | 'network'
+  | 'denied'
+  | 'quota'
+  /** Un identificador que fue bueno y ya no lleva a ningun sitio. */
+  | 'notFound'
+  /** Algo que Google ni siquiera acepta como identificador. */
+  | 'invalidId'
+  | 'unknown'
 
 export class PlacesError extends Error {
   readonly kind: PlacesErrorKind
@@ -127,7 +136,13 @@ const DETAIL_FIELDS = [
 const LOCATION_FIELDS = ['id', 'location'] as const
 
 /** Lo justo para reconocer un sitio en la revision de una lista importada. */
-const SEARCH_FIELDS = ['id', 'displayName', 'formattedAddress', 'location', 'primaryType'] as const
+const CANDIDATE_FIELDS = [
+  'id',
+  'displayName',
+  'formattedAddress',
+  'location',
+  'primaryType',
+] as const
 
 /**
  * Coincidencias que se piden por linea. No abarata nada pedir menos, pero
@@ -245,6 +260,13 @@ function classify(error: unknown): PlacesError {
     message.includes('no longer valid')
   ) {
     return new PlacesError('notFound', 'Google ya no encuentra ese sitio.', { cause: error })
+  }
+
+  // Aparte de `notFound`: no dice nada de si el sitio existe.
+  if (message.includes('invalid_argument') && message.includes('place id')) {
+    return new PlacesError('invalidId', 'Google no acepta el identificador de ese sitio.', {
+      cause: error,
+    })
   }
 
   if (message.includes('network') || message.includes('failed to fetch')) {
@@ -374,28 +396,50 @@ export async function searchPlacesByText(
   try {
     const { places: found } = await places.Place.searchByText({
       textQuery: query,
-      fields: [...SEARCH_FIELDS],
+      fields: [...CANDIDATE_FIELDS],
       locationBias: bias,
       maxResultCount: MAX_CANDIDATES,
     })
 
-    const candidates: PlaceCandidate[] = []
-    for (const place of found) {
-      const location = place.location
-      // Sin posicion no se puede guardar ni situar en el mapa.
-      if (location === null || location === undefined) {
-        continue
-      }
-      candidates.push({
-        placeId: place.id,
-        lat: location.lat(),
-        lng: location.lng(),
-        googleName: place.displayName ?? '',
-        primaryType: place.primaryType ?? null,
-        address: place.formattedAddress ?? '',
-      })
+    return found.map(toCandidate).filter((candidate) => candidate !== null)
+  } catch (error) {
+    throw classify(error)
+  }
+}
+
+/** `null` si no tiene posicion: ni se puede guardar ni situar en el mapa. */
+function toCandidate(place: google.maps.places.Place): PlaceCandidate | null {
+  const location = place.location
+  if (location === null || location === undefined) {
+    return null
+  }
+  return {
+    placeId: place.id,
+    lat: location.lat(),
+    lng: location.lng(),
+    googleName: place.displayName ?? '',
+    primaryType: place.primaryType ?? null,
+    address: place.formattedAddress ?? '',
+  }
+}
+
+/**
+ * Pide un sitio del que ya se conoce el `placeId`, para revisarlo antes de
+ * guardarlo. Lanza `notFound` o `invalidId` si Google no lo reconoce.
+ */
+export async function fetchPlaceCandidate(
+  places: google.maps.PlacesLibrary,
+  placeId: string,
+): Promise<PlaceCandidate> {
+  try {
+    const requested = new places.Place({ id: placeId })
+    const { place } = await requested.fetchFields({ fields: [...CANDIDATE_FIELDS] })
+
+    const candidate = toCandidate(place)
+    if (candidate === null) {
+      throw new PlacesError('unknown', 'Google no ha devuelto coordenadas para ese sitio.')
     }
-    return candidates
+    return candidate
   } catch (error) {
     throw classify(error)
   }

@@ -34,7 +34,12 @@ function messageForError(error: GeolocationPositionError): string {
   }
 }
 
-export function GeolocateButton() {
+interface GeolocateButtonProps {
+  /** Para que quien tape el mapa se aparte. */
+  onLocated: () => void
+}
+
+export function GeolocateButton({ onLocated }: GeolocateButtonProps) {
   const map = useMap()
   const [status, setStatus] = useState<'idle' | 'locating'>('idle')
   const [error, setError] = useState<string | null>(null)
@@ -58,6 +63,7 @@ export function GeolocateButton() {
         setStatus('idle')
         map.panTo({ lat: position.coords.latitude, lng: position.coords.longitude })
         map.setZoom(LOCATED_ZOOM)
+        onLocated()
       },
       (positionError) => {
         setStatus('idle')
@@ -65,7 +71,7 @@ export function GeolocateButton() {
       },
       GEOLOCATION_OPTIONS,
     )
-  }, [map])
+  }, [map, onLocated])
 
   const locating = status === 'locating'
 

@@ -193,6 +193,43 @@ until the user saves. Only the `place_id` and coordinates come from Google; the
 name follows the deviation described below. Places that are already saved are
 marked and skipped.
 
+### Google Takeout files identify places indirectly
+
+Google documents two exports of saved places in its Data Portability schema
+reference:
+
+- [Saved](https://developers.google.com/data-portability/schema-reference/save):
+  one CSV per list, with title, note, URL, tags and comment. A list description,
+  if any, comes first, followed by a blank line.
+- [Maps (your places)](https://developers.google.com/data-portability/schema-reference/local_actions):
+  a GeoJSON file with the starred places.
+
+Neither contains a `place_id`, and the CSV files have no coordinates either. The
+links in the CSV files carry an internal identifier (`0x…:0x…`), which holds the
+same data as the `place_id` in a different encoding. The app converts it locally,
+so it can detect duplicates without any request.
+
+That conversion is a fragile dependency, described
+[below](#takeout-place-ids-rely-on-an-undocumented-encoding).
+
+Every place is requested from Places before it can be saved, which confirms the
+identifier and provides the coordinates. That is one Place Details request per new
+place. The preview estimates the number of requests and warns above 200, the daily
+quota configured for this project. Requests start only when the user asks for them.
+
+Links that only carry a `cid`, usual in the GeoJSON file, cannot be converted.
+Those entries are resolved by name through the pasted list importer, keeping their
+tags and notes.
+
+Names follow the same deviation as pasted lists. List names, tags and notes come
+from the user, so they are saved.
+
+### The map is never covered by a panel
+
+Google requires its logo and credits to stay visible. They sit at the bottom of
+the map, so panels take space from the map in a CSS grid instead of floating over
+it. The map does not know about the panels or their state.
+
 ## Known deviations
 
 ### A spot's `name` may match Google's
@@ -207,7 +244,7 @@ accepts or rewrites, and it is never saved silently:
 
 - When adding a single spot, the name field starts empty and Google's name appears
   next to it, with a button to copy it. Pre-filling it would remove this safeguard.
-- When importing a list, accepting up to 25 names one by one is impractical. Each
+- When importing a list, accepting every name one by one is impractical. Each
   row shows Google's name in an editable field labelled as Google's suggestion,
   and pressing save on that review accepts it.
 
@@ -221,6 +258,31 @@ can stay stored beyond 30 days in these cases:
 - The app is not opened, or has no connection, when the limit is reached. They are
   refreshed the next time it starts with a connection.
 - They are in an exported file, which the app cannot update.
+
+### Takeout place ids rely on an undocumented encoding
+
+The Takeout importer obtains each `place_id` by re-encoding the `0x…:0x…` pair
+found in the link (`placeIdFromFeatureId` in `src/takeout/placeUrl.ts`). **Google
+does not document that the two are equivalent, and nothing guarantees that they
+will remain so.** The Takeout files offer no documented alternative.
+
+The equivalence was verified empirically in December 2026. Three pairs from real
+links, one of them from Google's own schema reference, were converted and requested
+from Places. Each returned the expected place under the same id, and an invented
+pair returned `NOT_FOUND`.
+
+If it stops working, the importer loses its main path:
+
+- Places answers `NOT_FOUND` or `INVALID_ARGUMENT`, and nothing incorrect is saved.
+  The screen reports it, and those entries are resolved by name instead. The
+  importer still works, but with a more expensive Text Search request per place,
+  25 at a time, and a manual review of every ambiguous result.
+- The preview can no longer tell which places are already saved. Duplicates are
+  still detected in the review and when saving.
+
+A sudden rise in unrecognised identifiers is the symptom to look for. To check it,
+convert the pair of a known place and compare the result with the id that Places
+returns for it.
 
 ### One class component
 

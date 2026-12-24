@@ -24,7 +24,7 @@ function renderApp(connectivity: Connectivity) {
         <SpotSelectionProvider>
           <FilteredSpotsProvider>
             <ConnectionBadge />
-            <SpotsPanel onAddSpot={vi.fn()} />
+            <SpotsPanel onAddSpot={vi.fn()} snap="half" onSnapChange={vi.fn()} />
             <SpotDetail />
           </FilteredSpotsProvider>
         </SpotSelectionProvider>

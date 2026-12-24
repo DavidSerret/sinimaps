@@ -16,12 +16,15 @@ import { useConnectivity } from '../connectivity/connectivityContext'
 import { FilterBar } from './FilterBar'
 import { SpotBottomSheet } from './SpotBottomSheet'
 import { SpotList } from './SpotList'
+import type { SheetHeight } from './sheetSnap'
 
 interface SpotsPanelProps {
   onAddSpot: () => void
+  snap: SheetHeight
+  onSnapChange: (snap: SheetHeight) => void
 }
 
-export function SpotsPanel({ onAddSpot }: SpotsPanelProps) {
+export function SpotsPanel({ onAddSpot, snap, onSnapChange }: SpotsPanelProps) {
   const { google } = useConnectivity()
 
   // Para dar de alta hay que buscar en Google.
@@ -29,6 +32,8 @@ export function SpotsPanel({ onAddSpot }: SpotsPanelProps) {
 
   return (
     <SpotBottomSheet
+      snap={snap}
+      onSnapChange={onSnapChange}
       actions={
         <button
           type="button"

@@ -117,7 +117,7 @@ describe('búsqueda de las filas', () => {
 
     await searchRows(
       rows,
-      async (query) => {
+      async ({ query }) => {
         starts.push(performance.now())
         active += 1
         maxActive = Math.max(maxActive, active)
@@ -135,7 +135,7 @@ describe('búsqueda de las filas', () => {
   it('si se agota la cuota, para y no pide más', async () => {
     const quota = new PlacesError('quota', 'Sin cuota')
     const search = vi
-      .fn<(query: string) => Promise<PlaceCandidate[]>>()
+      .fn<(row: ImportRow) => Promise<PlaceCandidate[]>>()
       .mockResolvedValueOnce([candidate('a')])
       .mockRejectedValue(quota)
     const onResult = vi.fn()
@@ -156,7 +156,7 @@ describe('búsqueda de las filas', () => {
 
     const stoppedBy = await searchRows(
       rows,
-      (query) =>
+      ({ query }) =>
         query === 'b'
           ? Promise.reject(new PlacesError('unknown', 'Raro'))
           : Promise.resolve([candidate(query)]),

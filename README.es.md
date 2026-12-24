@@ -102,6 +102,17 @@ Haz estas tres cosas antes de dejar la app accesible:
 busca cada uno cerca de la zona que muestra el mapa. No se guarda nada hasta que
 se revisan los resultados. Cada línea es una petición facturada de Text Search.
 
+**Añadir > Importar de Google Takeout** lee las listas guardadas en Google Maps. En
+[Google Takeout](https://takeout.google.com/), marca **Saved** (Guardado) y suelta
+el ZIP o los CSV que lleva dentro. La app enseña qué se importaría antes de hacer
+nada. Cada sitio nuevo necesita una petición facturada de Place Details, porque
+Takeout no incluye las coordenadas. **Maps (your places)** también sirve, pero sus
+enlaces rara vez identifican el sitio y casi todo habrá que buscarlo por el nombre.
+
+El resumen previo estima cuántas peticiones a Places necesita la importación y
+avisa si pasan de 200 al día. Los sitios cuyo identificador no reconozca Google
+también se pueden buscar por el nombre, sin perder sus etiquetas y notas.
+
 ## Instalar la app y usarla sin conexión
 
 El service worker solo se genera en el build de producción. Para probarlo en

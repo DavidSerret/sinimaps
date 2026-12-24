@@ -10,13 +10,14 @@
  * El estado de apertura lo controla App: los botones que lo abren viven en el
  * panel de la lista, no aqui.
  */
-import { ListPlus, LoaderCircle, X } from 'lucide-react'
+import { FileUp, ListPlus, LoaderCircle } from 'lucide-react'
 import { useCallback, useState } from 'react'
 
 import { createSpot } from '../db/repositories/spots'
 import type { PlaceSuggestion, PlacesSearchSession, ResolvedPlace } from '../places/client'
 import { PlacesError } from '../places/client'
 import { useSearchSessionFactory } from '../places/hooks'
+import { FlowPanel } from './FlowPanel'
 import { PlaceSearchStep } from './PlaceSearchStep'
 import type { SpotFormValues } from './SpotFormStep'
 import { SpotFormStep } from './SpotFormStep'
@@ -27,9 +28,13 @@ interface AddSpotPanelProps {
   makeSession: () => PlacesSearchSession
   onClose: () => void
   onImportList: (() => void) | undefined
+  onImportTakeout: (() => void) | undefined
 }
 
-function AddSpotPanel({ makeSession, onClose, onImportList }: AddSpotPanelProps) {
+const ALTERNATIVE =
+  'flex w-full items-center justify-center gap-2 p-3 text-sm font-medium text-sky-700 hover:bg-sky-50'
+
+function AddSpotPanel({ makeSession, onClose, onImportList, onImportTakeout }: AddSpotPanelProps) {
   // Una sesion por montaje del panel, creada una sola vez.
   const [session] = useState<PlacesSearchSession>(makeSession)
 
@@ -85,39 +90,31 @@ function AddSpotPanel({ makeSession, onClose, onImportList }: AddSpotPanelProps)
   )
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Añadir spot"
-      className="absolute inset-x-0 bottom-0 z-30 flex max-h-[85dvh] flex-col rounded-t-2xl bg-white shadow-2xl sm:inset-y-0 sm:right-0 sm:left-auto sm:max-h-none sm:w-96 sm:rounded-none sm:rounded-l-2xl"
+    <FlowPanel
+      label="Añadir spot"
+      title={stage.kind === 'form' ? 'Datos del spot' : 'Añadir spot'}
+      closeLabel="Cancelar"
+      onClose={onClose}
     >
-      <header className="flex items-center justify-between border-b border-slate-200 p-4">
-        <h2 className="font-semibold text-slate-900">
-          {stage.kind === 'form' ? 'Datos del spot' : 'Añadir spot'}
-        </h2>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Cancelar"
-          className="rounded-full p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
-        >
-          <X aria-hidden className="size-5" />
-        </button>
-      </header>
-
       {stage.kind === 'search' && (
         <PlaceSearchStep suggest={suggest} onSelect={handleSelect} externalError={error} />
       )}
 
-      {stage.kind === 'search' && onImportList !== undefined && (
-        <button
-          type="button"
-          onClick={onImportList}
-          className="flex shrink-0 items-center justify-center gap-2 border-t border-slate-200 p-3 text-sm font-medium text-sky-700 hover:bg-sky-50"
-        >
-          <ListPlus aria-hidden className="size-4" />
-          ¿Tienes varios? Pega una lista
-        </button>
+      {stage.kind === 'search' && (
+        <div className="shrink-0 divide-y divide-slate-200 border-t border-slate-200">
+          {onImportList !== undefined && (
+            <button type="button" onClick={onImportList} className={ALTERNATIVE}>
+              <ListPlus aria-hidden className="size-4" />
+              ¿Tienes varios? Pega una lista
+            </button>
+          )}
+          {onImportTakeout !== undefined && (
+            <button type="button" onClick={onImportTakeout} className={ALTERNATIVE}>
+              <FileUp aria-hidden className="size-4" />
+              Importar de Google Takeout
+            </button>
+          )}
+        </div>
       )}
 
       {stage.kind === 'resolving' && (
@@ -134,7 +131,7 @@ function AddSpotPanel({ makeSession, onClose, onImportList }: AddSpotPanelProps)
           onBack={onClose}
         />
       )}
-    </div>
+    </FlowPanel>
   )
 }
 
@@ -143,9 +140,16 @@ interface AddSpotFlowProps {
   onOpenChange: (open: boolean) => void
   /** Abre el importador de listas. */
   onImportList?: () => void
+  /** Abre el importador de Google Takeout. */
+  onImportTakeout?: () => void
 }
 
-export function AddSpotFlow({ open, onOpenChange, onImportList }: AddSpotFlowProps) {
+export function AddSpotFlow({
+  open,
+  onOpenChange,
+  onImportList,
+  onImportTakeout,
+}: AddSpotFlowProps) {
   const makeSession = useSearchSessionFactory()
 
   const close = useCallback(() => {
@@ -157,5 +161,12 @@ export function AddSpotFlow({ open, onOpenChange, onImportList }: AddSpotFlowPro
     return null
   }
 
-  return <AddSpotPanel makeSession={makeSession} onClose={close} onImportList={onImportList} />
+  return (
+    <AddSpotPanel
+      makeSession={makeSession}
+      onClose={close}
+      onImportList={onImportList}
+      onImportTakeout={onImportTakeout}
+    />
+  )
 }

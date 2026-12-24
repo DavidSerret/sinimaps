@@ -2,7 +2,7 @@
  * Zoom y "centrar en mi ubicacion".
  *
  * El zoom no es el de Google porque su posicion se fija por JavaScript, no por
- * CSS, y aqui cambia con el breakpoint: en movil abajo estaria la hoja.
+ * CSS, y aqui cambia con el breakpoint.
  *
  * En movil van en una fila arriba, que no se mueve. No siguen a la hoja, asi
  * que no dependen de su altura ni del arrastre: es la hoja la que tiene un tope
@@ -15,7 +15,11 @@ import { Minus, Plus } from 'lucide-react'
 import { GeolocateButton } from './GeolocateButton'
 import { MAP_BUTTON } from './mapButton'
 
-export function MapControls() {
+interface MapControlsProps {
+  onLocated: () => void
+}
+
+export function MapControls({ onLocated }: MapControlsProps) {
   const map = useMap()
 
   const zoomBy = (delta: number) => {
@@ -31,7 +35,7 @@ export function MapControls() {
       aria-label="Controles del mapa"
       className="absolute top-2 right-2 z-20 flex gap-2 sm:top-auto sm:right-4 sm:bottom-6 sm:flex-col"
     >
-      <GeolocateButton />
+      <GeolocateButton onLocated={onLocated} />
       <button
         type="button"
         onClick={() => {
