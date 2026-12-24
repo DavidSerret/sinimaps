@@ -1,6 +1,9 @@
 import { APIProvider } from '@vis.gl/react-google-maps'
 import { useState } from 'react'
 
+import { AccountPanel } from './auth/AccountPanel'
+import { AuthProvider } from './auth/AuthProvider'
+import type { AuthCallback } from './auth/callback'
 import { ConnectionBadge } from './connectivity/ConnectionBadge'
 import { ConnectivityProvider } from './connectivity/ConnectivityProvider'
 import { MapView } from './map/MapView'
@@ -19,13 +22,19 @@ import { TakeoutFlow } from './takeout/TakeoutFlow'
 /** `places` alimenta el buscador del alta de spots. */
 const GOOGLE_MAPS_LIBRARIES = ['places']
 
-/** Las formas de anadir spots. */
-type Flow = 'add' | 'paste' | 'takeout'
+/** Los paneles que se abren junto al mapa. */
+type Flow = 'add' | 'paste' | 'takeout' | 'account'
 
-export default function App() {
+interface AppProps {
+  /** Lo que traia la direccion si se vuelve de Google o del correo de recuperacion. */
+  authCallback?: AuthCallback | null
+}
+
+export default function App({ authCallback = null }: AppProps) {
   const result = readMapConfig()
-  // Los paneles de alta se excluyen entre si y se abren desde varios sitios.
-  const [flow, setFlow] = useState<Flow | null>(null)
+  // Los paneles se excluyen entre si y se abren desde varios sitios. Al volver de
+  // Google o del correo se abre la cuenta, para ver como ha ido.
+  const [flow, setFlow] = useState<Flow | null>(authCallback === null ? null : 'account')
   const [sheet, setSheet] = useState<SheetHeight>('half')
 
   const setOpen = (target: Flow) => (open: boolean) => {
@@ -39,49 +48,60 @@ export default function App() {
   return (
     <APIProvider apiKey={result.config.apiKey} libraries={GOOGLE_MAPS_LIBRARIES}>
       <ConnectivityProvider>
-        <CoordsSweeper />
-        <SpotSelectionProvider>
-          {/* Va por dentro de la seleccion: al filtrar necesita poder deseleccionar
+        <AuthProvider callback={authCallback}>
+          <CoordsSweeper />
+          <SpotSelectionProvider>
+            {/* Va por dentro de la seleccion: al filtrar necesita poder deseleccionar
               un spot que deje de verse. */}
-          <FilteredSpotsProvider>
-            {/* El mapa ocupa lo que dejan libre los paneles y nunca queda debajo:
+            <FilteredSpotsProvider>
+              {/* El mapa ocupa lo que dejan libre los paneles y nunca queda debajo:
                 Google exige que su logo y sus creditos se vean siempre. En movil
                 son dos filas, mapa y hoja; en escritorio, tres columnas. En las
                 pantallas estrechas los paneles derechos se ponen sobre la lista. */}
-            <div className="relative grid h-dvh w-full grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] overflow-hidden bg-slate-200 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:grid-rows-[minmax(0,1fr)]">
-              <div className="relative col-start-1 row-start-1 min-h-0 min-w-0 sm:col-start-2">
-                <MapView
-                  mapId={result.config.mapId}
-                  onLocated={() => {
-                    setSheet('closed')
+              <div className="relative grid h-dvh w-full grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] overflow-hidden bg-slate-200 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:grid-rows-[minmax(0,1fr)]">
+                <div className="relative col-start-1 row-start-1 min-h-0 min-w-0 sm:col-start-2">
+                  <MapView
+                    mapId={result.config.mapId}
+                    onLocated={() => {
+                      setSheet('closed')
+                    }}
+                  />
+                  <ConnectionBadge />
+                </div>
+                <SpotsPanel
+                  snap={sheet}
+                  onSnapChange={setSheet}
+                  onAddSpot={() => {
+                    setFlow('add')
+                  }}
+                  onOpenAccount={() => {
+                    setFlow('account')
                   }}
                 />
-                <ConnectionBadge />
+                <AccountPanel
+                  open={flow === 'account'}
+                  onClose={() => {
+                    setFlow(null)
+                  }}
+                />
+                <AddSpotFlow
+                  open={flow === 'add'}
+                  onOpenChange={setOpen('add')}
+                  onImportList={() => {
+                    setFlow('paste')
+                  }}
+                  onImportTakeout={() => {
+                    setFlow('takeout')
+                  }}
+                />
+                <ImportListFlow open={flow === 'paste'} onOpenChange={setOpen('paste')} />
+                <TakeoutFlow open={flow === 'takeout'} onOpenChange={setOpen('takeout')} />
+                {/* Se abre sola cuando hay seleccion, venga de la lista o del mapa. */}
+                <SpotDetail />
               </div>
-              <SpotsPanel
-                snap={sheet}
-                onSnapChange={setSheet}
-                onAddSpot={() => {
-                  setFlow('add')
-                }}
-              />
-              <AddSpotFlow
-                open={flow === 'add'}
-                onOpenChange={setOpen('add')}
-                onImportList={() => {
-                  setFlow('paste')
-                }}
-                onImportTakeout={() => {
-                  setFlow('takeout')
-                }}
-              />
-              <ImportListFlow open={flow === 'paste'} onOpenChange={setOpen('paste')} />
-              <TakeoutFlow open={flow === 'takeout'} onOpenChange={setOpen('takeout')} />
-              {/* Se abre sola cuando hay seleccion, venga de la lista o del mapa. */}
-              <SpotDetail />
-            </div>
-          </FilteredSpotsProvider>
-        </SpotSelectionProvider>
+            </FilteredSpotsProvider>
+          </SpotSelectionProvider>
+        </AuthProvider>
       </ConnectivityProvider>
     </APIProvider>
   )

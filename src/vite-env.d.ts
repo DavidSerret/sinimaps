@@ -12,6 +12,10 @@ interface ImportMetaEnv {
    * Map ID vectorial. Lo exigen los marcadores avanzados del paso 5.
    */
   readonly VITE_GOOGLE_MAPS_MAP_ID: string | undefined
+  /** Proyecto de Supabase. Opcional: sin el, la app es solo local. */
+  readonly VITE_SUPABASE_URL: string | undefined
+  /** Clave publica de Supabase. Nunca la secreta. */
+  readonly VITE_SUPABASE_ANON_KEY: string | undefined
 }
 
 interface ImportMeta {

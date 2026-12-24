@@ -11,6 +11,7 @@
  */
 import { Plus } from 'lucide-react'
 
+import { AccountSummary } from '../auth/AccountSummary'
 import { BackupControls } from '../backup/BackupControls'
 import { useConnectivity } from '../connectivity/connectivityContext'
 import { FilterBar } from './FilterBar'
@@ -20,11 +21,12 @@ import type { SheetHeight } from './sheetSnap'
 
 interface SpotsPanelProps {
   onAddSpot: () => void
+  onOpenAccount: () => void
   snap: SheetHeight
   onSnapChange: (snap: SheetHeight) => void
 }
 
-export function SpotsPanel({ onAddSpot, snap, onSnapChange }: SpotsPanelProps) {
+export function SpotsPanel({ onAddSpot, onOpenAccount, snap, onSnapChange }: SpotsPanelProps) {
   const { google } = useConnectivity()
 
   // Para dar de alta hay que buscar en Google.
@@ -67,6 +69,7 @@ export function SpotsPanel({ onAddSpot, snap, onSnapChange }: SpotsPanelProps) {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <SpotList onAddSpot={onAddSpot} />
         <BackupControls />
+        <AccountSummary onOpen={onOpenAccount} />
       </div>
     </SpotBottomSheet>
   )

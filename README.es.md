@@ -5,7 +5,8 @@
 **App publicada:** https://davidserret.github.io/sinimaps/
 
 Web app personal para guardar y consultar spots de viaje sobre un mapa mundial,
-empezando por Kuala Lumpur. Uso individual, sin cuentas ni colaboración.
+empezando por Kuala Lumpur. Uso individual, sin colaboración.
+Iniciar sesión es opcional y todavía no sincroniza nada.
 La interfaz de la app está en español.
 
 Se puede instalar como aplicación y abrir sin conexión: los spots guardados, sus
@@ -31,6 +32,7 @@ npm install
 # 2. Configurar las variables de entorno
 cp .env.example .env
 #    Edita .env y rellena VITE_GOOGLE_MAPS_API_KEY y VITE_GOOGLE_MAPS_MAP_ID
+#    Las variables de Supabase son opcionales
 
 # 3. Levantar el entorno de desarrollo
 npm run dev
@@ -38,7 +40,7 @@ npm run dev
 
 El servidor de desarrollo queda en http://localhost:5173/sinimaps/.
 
-Si falta alguna de las dos variables, la app no intenta pintar el mapa: muestra
+Si falta alguna de las dos variables de Google, la app no intenta pintar el mapa: muestra
 una pantalla indicando cuál falta y cómo obtenerla. Vite lee `.env` solo al
 arrancar, así que hay que reiniciar `npm run dev` tras editarlo.
 
@@ -96,6 +98,54 @@ Haz estas tres cosas antes de dejar la app accesible:
    cubre lo que la restricción por referrer no puede: fuera de un navegador, el
    referrer se falsifica.
 
+## Configuración de Supabase (opcional)
+
+Supabase aporta el inicio de sesión y las tablas que usará la futura
+sincronización. Sin él, la app funciona en modo solo local.
+
+1. Crea un proyecto. Copia su URL en `VITE_SUPABASE_URL` y su clave **publishable**
+   (o la antigua `anon`) en `VITE_SUPABASE_ANON_KEY`.
+2. En el **SQL Editor**, ejecuta cada fichero de `supabase/migrations/`, en orden.
+3. Ejecuta `supabase/checks/row_level_security.sql`. Tiene que terminar con
+   "Correcto". Comprueba que un usuario no alcanza las filas de otro y no deja
+   rastro.
+4. En **Authentication > URL Configuration**, pon como Site URL
+   `https://davidserret.github.io/sinimaps/` y añade estas Redirect URLs:
+   `https://davidserret.github.io/sinimaps/`, `http://localhost:5173/sinimaps/` y
+   `http://localhost:4173/sinimaps/`.
+5. En **Authentication > Sign In / Providers > Email**, desactiva **Confirm email**.
+   El remitente integrado solo permite dos mensajes por hora.
+6. Configura Google, como se explica más abajo.
+7. Inicia sesión una vez desde la app para crear tu usuario. Después desactiva
+   **Allow new users to sign up** en esa misma página. El correo no se confirma, así
+   que de lo contrario cualquiera podría registrarse, incluso con tu dirección.
+
+### Acceso con Google
+
+1. En la consola de Google Cloud, abre **Google Auth Platform** y completa
+   **Branding** (nombre de la app y correo de contacto) y **Audience** (tipo
+   **External**). Los permisos por defecto bastan.
+2. En **Clients > Create client**, elige **Web application** y rellena:
+   - Authorized JavaScript origins: `https://davidserret.github.io`,
+     `http://localhost:5173` y `http://localhost:4173`.
+   - Authorized redirect URIs: `https://<proyecto>.supabase.co/auth/v1/callback`. La
+     página del proveedor Google en Supabase muestra la dirección exacta.
+3. En Supabase, en **Authentication > Sign In / Providers > Google**, activa el
+   proveedor y pega el client ID y el secreto.
+
+El secreto del cliente se guarda solo en Supabase. No va en `.env` ni en los secrets
+del repositorio.
+
+### Qué es público y qué no
+
+**`VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` son públicos por diseño**, igual que la clave de Google: van en el
+bundle y cualquiera puede leerlos. Lo que protege los datos es la seguridad a nivel
+de fila que configuran las migraciones. Las claves **secret** y `service_role` se la
+saltan y nunca deben usarse aquí.
+
+El correo integrado de Supabase solo llega a los miembros del equipo del proyecto y
+envía dos mensajes por hora. La app solo lo usa para recuperar la contraseña.
+
 ## Añadir varios spots a la vez
 
 **Añadir > Pega una lista** admite hasta 25 nombres de sitios, uno por línea, y
@@ -132,7 +182,8 @@ sola vez, en **Settings** del repositorio:
 
 1. **Pages > Build and deployment > Source**: elige **GitHub Actions**.
 2. **Secrets and variables > Actions > New repository secret**: crea
-   `VITE_GOOGLE_MAPS_API_KEY` y `VITE_GOOGLE_MAPS_MAP_ID`.
+   `VITE_GOOGLE_MAPS_API_KEY` y `VITE_GOOGLE_MAPS_MAP_ID`. Para ofrecer el inicio de
+   sesión, crea también `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`.
 
 La app se sirve desde `/sinimaps/`. Para publicarla en otra ruta, cambia `BASE`
 en `vite.config.ts`.
@@ -187,17 +238,21 @@ Al recargar, las categorías se vuelven a sembrar con los ids constantes.
 ```
 src/
   db/            esquema Dexie y repositorios (único acceso a IndexedDB)
+  auth/          inicio de sesión opcional con Supabase
   map/           componentes de mapa
   spots/         UI de spots
   places/        cliente de Google Places y barrido de coordenadas
   backup/        exportar e importar
   connectivity/  estado de la conexión
   lib/           utilidades
+supabase/
+  migrations/    tablas en la nube y sus políticas de seguridad
+  checks/        comprobación de seguridad, que también ejecutan los tests
 ```
 
 ## Stack
 
-Vite · React 18 · TypeScript estricto · Tailwind CSS v4 · Dexie (IndexedDB) · zod ·
+Vite · React 18 · TypeScript estricto · Tailwind CSS v4 · Dexie (IndexedDB) · zod · Supabase ·
 Google Maps JavaScript API vía `@vis.gl/react-google-maps`.
 
 ## Datos de Google Places

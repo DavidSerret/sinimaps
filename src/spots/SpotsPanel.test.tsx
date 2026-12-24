@@ -27,7 +27,9 @@ import { SNAP_POINTS } from './sheetSnap'
 /** La altura la guarda App; aqui, este envoltorio. */
 function Panel({ onAddSpot }: { onAddSpot: () => void }) {
   const [snap, setSnap] = useState<SheetHeight>('half')
-  return <SpotsPanel onAddSpot={onAddSpot} snap={snap} onSnapChange={setSnap} />
+  return (
+    <SpotsPanel onAddSpot={onAddSpot} onOpenAccount={vi.fn()} snap={snap} onSnapChange={setSnap} />
+  )
 }
 
 function renderPanel(onAddSpot = vi.fn()) {

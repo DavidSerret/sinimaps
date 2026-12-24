@@ -42,10 +42,29 @@ jobs:
             fi
           done
 
+      # Supabase is optional: without it the app is published in local-only mode.
+      # A secret key would end up in the public bundle, so that one stops the build.
+      - name: Check the Supabase settings
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          case "$VITE_SUPABASE_ANON_KEY" in
+            sb_secret_*)
+              echo "::error::VITE_SUPABASE_ANON_KEY holds a secret key. Use the publishable one and revoke this one."
+              exit 1
+              ;;
+          esac
+          if [ -z "$VITE_SUPABASE_URL" ] || [ -z "$VITE_SUPABASE_ANON_KEY" ]; then
+            echo "::notice::Supabase is not configured. Publishing without sign-in."
+          fi
+
       - name: Build
         env:
           VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
           VITE_GOOGLE_MAPS_MAP_ID: ${{ secrets.VITE_GOOGLE_MAPS_MAP_ID }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: npm run build
 
       - uses: actions/configure-pages@v6

@@ -42,10 +42,17 @@ coordinates, it is not stored.
 
 ## Architecture
 
-### Local-first, with no backend
+### Local-first, with an optional account
 
-Everything runs in the browser. There is no server, remote database or
-authentication, and the only network calls go to Google Maps Platform.
+Everything runs in the browser. An optional Supabase project provides sign-in and
+an empty copy of the tables, in preparation for sync. **Nothing is synced yet**:
+no data is uploaded or downloaded, signed in or not.
+
+- The app never waits for the account. Without Supabase settings, without a
+  connection or without signing in, it works in local-only mode. Only the Google
+  settings are required.
+- Without Supabase settings no sign-in is offered and its client is not downloaded.
+- Signing out affects only that device and leaves the local data untouched.
 
 - Saved spots and the user's own notes do not depend on a server. If Places
   fails, the detail panel still shows the user's data. The map and live Places
@@ -82,6 +89,69 @@ added without a painful migration:
   them and a sync would not duplicate them.
 
 Any new entity must meet the same requirements.
+
+### The cloud schema
+
+The migrations in `supabase/migrations/` create one table per entity:
+`categories`, `spots`, `photos`, `trips` and `trip_stops`.
+
+- **The primary key is `(user_id, id)`.** The `id` is always the client's UUID.
+  It is not unique on its own because the default categories have the same ids in
+  every installation, so a second user could not store theirs.
+- **Timestamps are `bigint` milliseconds**, as in the client, so `updated_at` is
+  compared without conversions or rounding.
+- **There are no foreign keys between these tables.** IndexedDB does not enforce
+  them, and a row that is valid there must not be rejected because of the order
+  in which rows arrive. Deleting the user does delete all of their rows.
+- **`photos` holds only the details of each photo, not the image.** Binary data
+  belongs in file storage, which needs its own access policies. It has to be
+  decided before photos are synced.
+
+There are two boundaries between the stored forms of a record:
+
+```
+IndexedDB (0, 0 | 1)  <- rows.ts ->  domain (null, boolean)  <- remoteRows.ts ->  Postgres
+```
+
+The numeric sentinels exist only because of IndexedDB and stay on its side.
+Postgres uses `null` and `boolean`, like the domain types, so `src/db/remoteRows.ts`
+only renames columns. It lists them one by one: a new field does not reach the
+cloud until someone adds it there. Postgres also rejects a `deleted_at` of `0`, so
+a leaked sentinel fails instead of becoming a deletion in 1970.
+
+### Row level security is the only barrier in the cloud
+
+The Supabase URL and anonymous key are in the public bundle, so anyone can call the
+API with them. What protects the data is the database itself:
+
+- Every table has row level security, with a policy that lets a signed-in user
+  read, insert, update and delete only rows with their own `user_id`. It also
+  prevents handing a row over to someone else.
+- Permissions are granted explicitly. Without a session there is no access at all,
+  and nobody has `TRUNCATE`, which would bypass the policies.
+
+`supabase/checks/row_level_security.sql` tries every forbidden operation between
+two temporary users and undoes everything at the end. The tests run it against the
+migrations in an in-memory Postgres, and also break each table on purpose to
+confirm that the check notices. The same file can be run on the real project.
+
+### Sign-in with Google or a password
+
+Google is the main option, with email and password as the alternative. There are no
+magic links or one-time codes to type.
+
+- **The session stays open** across visits until the user signs out. The app shows
+  it from the browser's storage right away, even without a connection, and renews
+  it in the background.
+- **Email is not confirmed on registration.** Supabase's built-in sender allows two
+  messages per hour. This is a project setting, not something the code controls.
+  The consequence is that someone could register with an address that is not
+  theirs, and Supabase links accounts that share an address. New sign-ups should
+  therefore be turned off once the user's own account exists.
+- **Password recovery is the only use of email.** Its message has to be opened in
+  the browser that asked for it. Google and that message both return a single-use
+  code to the app (PKCE flow) rather than the session itself, which would stay in
+  the browser history.
 
 ### Filters live in the URL
 
@@ -284,6 +354,9 @@ can stay stored beyond 30 days in these cases:
 - The app is not opened, or has no connection, when the limit is reached. They are
   refreshed the next time it starts with a connection.
 - They are in an exported file, which the app cannot update.
+
+The cloud tables have columns for coordinates but are empty. The 30-day limit
+applies to them too, and how to enforce it has to be decided before syncing.
 
 ### Takeout place ids rely on an undocumented encoding
 
